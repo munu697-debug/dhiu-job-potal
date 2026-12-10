@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  --color-edu-50: #eff6ff;
+  --color-edu-100: #dbeafe;
+  --color-edu-200: #bfdbfe;
+  --color-edu-500: #2563eb;
+  --color-edu-600: #1d4ed8;
+  --color-edu-700: #1e40af;
+  --color-edu-800: #1e3a8a;
+  --color-edu-900: #0f2942;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.hero-image-fade {
+  -webkit-mask-image: linear-gradient(to bottom, black 78%, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 78%, transparent 100%);
+}
+
+.sidebar-active-pill {
+  position: relative;
+  background-color: #f8fafc;
+  color: #1d4ed8;
+}
+
+@media (min-width: 1024px) {
+  .sidebar-active-pill::before,
+  .sidebar-active-pill::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    width: 20px;
+    height: 20px;
+    pointer-events: none;
+  }
+
+  .sidebar-active-pill::before {
+    top: -20px;
+    border-bottom-right-radius: 20px;
+    box-shadow: 6px 6px 0 6px #f8fafc;
+  }
+
+  .sidebar-active-pill::after {
+    bottom: -20px;
+    border-top-right-radius: 20px;
+    box-shadow: 6px -6px 0 6px #f8fafc;
+  }
+}

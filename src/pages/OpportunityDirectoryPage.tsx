@@ -1,0 +1,491 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import {
+  Briefcase,
+  Filter,
+  LayoutGrid,
+  List,
+  MapPin,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react'
+import { fetchPublishedOpportunities } from '../services/opportunities/opportunityService'
+import { OpportunityCard } from '../components/opportunities/OpportunityCard'
+import {
+  OPPORTUNITY_ELIGIBILITY_MATRIX,
+  OPPORTUNITY_TYPE_LABELS,
+  ROLE_LABELS,
+} from '../lib/permissions/eligibility'
+import type { InstitutionType, Opportunity, OpportunityType } from '../types/opportunity'
+
+interface OpportunityDirectoryPageProps {
+  opportunityType: OpportunityType
+  title: string
+  subtitle: string
+  inDashboard?: boolean
+}
+
+const BADGE_COLORS = [
+  'bg-edu-600 text-white',
+  'bg-amber-500 text-white',
+  'bg-sky-500 text-white',
+  'bg-emerald-500 text-white',
+]
+
+export function OpportunityDirectoryPage({
+  opportunityType,
+  title,
+  subtitle,
+  inDashboard = false,
+}: OpportunityDirectoryPageProps) {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [query, setQuery] = useState(searchParams.get('q') ?? '')
+  const [institutionType, setInstitutionType] = useState<InstitutionType | 'all'>('all')
+  const [locationFilter, setLocationFilter] = useState('all')
+  const [categoryFilter, setCategoryFilter] = useState('all')
+  const [workModeFilter, setWorkModeFilter] = useState<'all' | 'On-site' | 'Hybrid' | 'Residential'>('all')
+  const [showFilters, setShowFilters] = useState(false)
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+  const [typeOpportunities, setTypeOpportunities] = useState<Opportunity[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let active = true
+    void fetchPublishedOpportunities({ type: opportunityType }).then((data) => {
+      if (active) {
+        setTypeOpportunities(data)
+        setLoading(false)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [opportunityType])
+
+  const locations = useMemo(
+    () => Array.from(new Set(typeOpportunities.map((item) => item.location))),
+    [typeOpportunities],
+  )
+
+  const categories = useMemo(
+    () => Array.from(new Set(typeOpportunities.map((item) => item.category))),
+    [typeOpportunities],
+  )
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return typeOpportunities.filter((item) => {
+      const matchesQuery =
+        !q ||
+        item.title.toLowerCase().includes(q) ||
+        item.institutionName.toLowerCase().includes(q) ||
+        item.summary.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q)
+      const matchesInstType =
+        institutionType === 'all' || item.institutionType === institutionType
+      const matchesLocation =
+        locationFilter === 'all' || item.location === locationFilter
+      const matchesCategory =
+        categoryFilter === 'all' || item.category === categoryFilter
+      const matchesWorkMode =
+        workModeFilter === 'all' || item.workMode === workModeFilter
+      return (
+        matchesQuery &&
+        matchesInstType &&
+        matchesLocation &&
+        matchesCategory &&
+        matchesWorkMode
+      )
+    })
+  }, [
+    typeOpportunities,
+    query,
+    institutionType,
+    locationFilter,
+    categoryFilter,
+    workModeFilter,
+  ])
+
+  const eligibleRoles = OPPORTUNITY_ELIGIBILITY_MATRIX[opportunityType]
+
+  function clearFilters() {
+    setQuery('')
+    setInstitutionType('all')
+    setLocationFilter('all')
+    setCategoryFilter('all')
+    setWorkModeFilter('all')
+    setSearchParams({})
+  }
+
+  if (inDashboard) {
+    return (
+      <div className="mx-auto max-w-6xl space-y-5">
+        {/* Top White Pill Search Bar (matching reference image) */}
+        <div className="flex flex-col gap-2 rounded-3xl border border-slate-100 bg-white p-2.5 shadow-sm sm:flex-row sm:items-center sm:rounded-full">
+          <div className="flex items-center gap-2 px-3 py-1.5 sm:w-52 sm:border-r sm:border-slate-200">
+            <MapPin className="h-4 w-4 shrink-0 text-edu-600" />
+            <select
+              value={locationFilter}
+              onChange={(e) => setLocationFilter(e.target.value)}
+              aria-label="Filter by location"
+              className="w-full bg-transparent text-xs font-semibold text-slate-700 focus:outline-none"
+            >
+              <option value="all">All Locations</option>
+              {locations.map((loc) => (
+                <option key={loc} value={loc}>
+                  {loc}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-1 items-center gap-2 px-3 py-1.5">
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={`Search by title, institution, or ${title.toLowerCase()} keyword...`}
+              className="w-full bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-sm"
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowFilters((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-edu-50 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-edu-700 hover:bg-edu-100"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Filter
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowFilters(false)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-edu-600 px-5 py-2.5 text-xs font-bold uppercase tracking-wide text-white shadow-sm hover:bg-edu-700"
+            >
+              <Search className="h-3.5 w-3.5" />
+              Find
+            </button>
+          </div>
+        </div>
+
+        {/* Optional Extra Institution Filter Drawer */}
+        {showFilters && (
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs">
+            <label className="text-xs font-semibold text-slate-600">
+              Institution Type:
+              <select
+                value={institutionType}
+                onChange={(e) =>
+                  setInstitutionType(e.target.value as InstitutionType | 'all')
+                }
+                className="ml-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800"
+              >
+                <option value="all">All Institutions</option>
+                <option value="institute">Educational Institutes</option>
+                <option value="mosque">Mosques</option>
+                <option value="smf">SMF</option>
+                <option value="other">Other Organisations</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Reset All
+            </button>
+          </div>
+        )}
+
+        {/* Suggestions / Category Chips */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-slate-400">Suggestions</span>
+          <button
+            type="button"
+            onClick={() => setCategoryFilter('all')}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              categoryFilter === 'all'
+                ? 'bg-edu-600 text-white'
+                : 'bg-edu-50 text-edu-700 hover:bg-edu-100'
+            }`}
+          >
+            All {title}
+          </button>
+          {categories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategoryFilter(cat)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                categoryFilter === cat
+                  ? 'bg-edu-600 text-white'
+                  : 'bg-edu-50 text-edu-700 hover:bg-edu-100'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+
+        {/* Results Meta + Work Mode + View Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div>
+            <p className="font-display text-sm font-bold text-slate-900">
+              Showing {filtered.length} {title} Results
+            </p>
+            <p className="text-[11px] text-slate-400">
+              Based on your verified eligibility
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {(['all', 'On-site', 'Hybrid', 'Residential'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setWorkModeFilter(mode)}
+                className={`text-xs font-semibold transition-colors ${
+                  workModeFilter === mode
+                    ? 'text-edu-600 underline underline-offset-4'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {mode === 'all' ? 'All Modes' : mode}
+              </button>
+            ))}
+
+            <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                aria-label="List view"
+                className={`rounded-full p-1.5 ${
+                  viewMode === 'list'
+                    ? 'bg-edu-600 text-white'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <List className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                aria-label="Grid view"
+                className={`rounded-full p-1.5 ${
+                  viewMode === 'grid'
+                    ? 'bg-edu-600 text-white'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Cards */}
+        {loading ? (
+          <div className="rounded-3xl border border-slate-100 bg-white p-10 text-center text-sm text-slate-500">
+            Loading opportunities…
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-12 text-center">
+            <p className="font-display text-base font-bold text-slate-900">
+              No matching opportunities found
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Try clearing your filters or check back later for new listings.
+            </p>
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="mt-4 rounded-full bg-edu-600 px-4 py-2 text-xs font-semibold text-white hover:bg-edu-700"
+            >
+              Reset Filters
+            </button>
+          </div>
+        ) : (
+          <div
+            className={
+              viewMode === 'grid'
+                ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'
+                : 'space-y-3'
+            }
+          >
+            {filtered.map((item, idx) => (
+              <Link
+                key={item.id}
+                to={`/opportunities/${item.slug}`}
+                className="flex flex-col justify-between rounded-3xl border border-slate-100 bg-white p-5 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-edu-200 hover:shadow-md"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-medium text-slate-500">
+                        {item.institutionName}
+                      </p>
+                      <h2 className="mt-1 truncate font-display text-base font-bold text-slate-900">
+                        {item.title}
+                      </h2>
+                    </div>
+                    <span
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl shadow-xs ${
+                        BADGE_COLORS[idx % BADGE_COLORS.length]
+                      }`}
+                    >
+                      <Briefcase className="h-4 w-4" />
+                    </span>
+                  </div>
+
+                  <p className="mt-2.5 text-xs font-semibold text-edu-600">
+                    {item.compensationOrStipend}
+                  </p>
+                  <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-500">
+                    {item.summary}
+                  </p>
+                </div>
+
+                <div className="mt-5 flex items-center justify-between gap-2 pt-2 text-xs">
+                  <span className="rounded-full bg-edu-50 px-3 py-1 text-[11px] font-semibold uppercase text-edu-700">
+                    {item.workMode}
+                  </span>
+                  <span className="truncate text-xs font-medium text-slate-600">
+                    {item.location}
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="bg-white py-12 sm:py-16">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="rounded-3xl border border-edu-100 bg-edu-50/60 p-6 sm:p-10">
+          <span className="rounded-full bg-edu-600 px-3 py-1 text-xs font-semibold text-white">
+            {OPPORTUNITY_TYPE_LABELS[opportunityType]}
+          </span>
+
+          <h1 className="mt-4 font-display text-3xl font-extrabold text-edu-900 sm:text-4xl">
+            {title}
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm text-slate-600 sm:text-base">
+            {subtitle}
+          </p>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+            <span className="font-semibold text-edu-900">Eligible to apply:</span>
+            {eligibleRoles.map((role) => (
+              <span
+                key={role}
+                className="rounded-full border border-edu-200 bg-white px-2.5 py-0.5 font-medium text-edu-700"
+              >
+                {ROLE_LABELS[role]}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-8 grid gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm md:grid-cols-12">
+          <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 px-3 py-2.5 md:col-span-5">
+            <Search className="h-4 w-4 shrink-0 text-slate-400" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by title, institution, or category..."
+              className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 md:col-span-3">
+            <Filter className="h-4 w-4 shrink-0 text-slate-400" />
+            <select
+              value={institutionType}
+              onChange={(e) =>
+                setInstitutionType(e.target.value as InstitutionType | 'all')
+              }
+              className="w-full bg-transparent text-sm text-slate-900 focus:outline-none"
+              aria-label="Filter by institution type"
+            >
+              <option value="all">All Institutions</option>
+              <option value="institute">Educational Institutes</option>
+              <option value="mosque">Mosques</option>
+              <option value="smf">SMF</option>
+              <option value="other">Other Organisations</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 md:col-span-3">
+            <MapPin className="h-4 w-4 shrink-0 text-slate-400" />
+            <select
+              value={locationFilter}
+              onChange={(e) => setLocationFilter(e.target.value)}
+              className="w-full bg-transparent text-sm text-slate-900 focus:outline-none"
+              aria-label="Filter by location"
+            >
+              <option value="all">All Locations</option>
+              {locations.map((loc) => (
+                <option key={loc} value={loc}>
+                  {loc}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 md:col-span-1"
+            title="Reset filters"
+          >
+            <X className="h-4 w-4" />
+            <span className="md:hidden">Reset</span>
+          </button>
+        </div>
+
+        <div className="mt-8">
+          <p className="mb-4 text-xs font-medium text-slate-500">
+            Showing {filtered.length}{' '}
+            {filtered.length === 1 ? 'opportunity' : 'opportunities'}
+          </p>
+
+          {loading ? (
+            <div className="rounded-2xl border border-slate-100 p-12 text-center text-sm text-slate-500">
+              Loading published opportunities…
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 p-12 text-center">
+              <p className="font-display text-base font-bold text-edu-900">
+                No published opportunities yet
+              </p>
+              <p className="mt-1 text-sm text-slate-500">
+                Verified institutions can submit opportunities for DHIU admin approval.
+              </p>
+              {(query || institutionType !== 'all' || locationFilter !== 'all') && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="mt-4 rounded-full bg-edu-600 px-4 py-2 text-xs font-semibold text-white hover:bg-edu-700"
+                >
+                  Reset Filters
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {filtered.map((item) => (
+                <OpportunityCard key={item.id} opportunity={item} />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
