@@ -141,7 +141,7 @@ export function DashboardLayout() {
   }
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between overflow-x-hidden overflow-y-auto bg-edu-600 text-white">
+    <div className="flex h-full flex-col justify-between overflow-x-hidden overflow-y-auto bg-edu-600 text-white [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <div>
         {/* Brand */}
         <div className="flex items-center justify-between px-6 py-7">

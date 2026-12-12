@@ -85,6 +85,9 @@ export function AdminDashboardPage() {
   const [roleCounts, setRoleCounts] = useState({ hudawi: 0, degree: 0, pg: 0 })
   const [liveOpps, setLiveOpps] = useState<Opportunity[]>([])
   const [liveInsts, setLiveInsts] = useState<Institution[]>([])
+  const [chartDays, setChartDays] = useState<
+    { label: string; submitted: number; approved: number }[]
+  >([])
 
   useEffect(() => {
     if (!supabase) return
@@ -142,6 +145,24 @@ export function AdminDashboardPage() {
         degree: roleRows.filter((r) => r.role === 'degree_student').length,
         pg: roleRows.filter((r) => r.role === 'pg_student').length,
       })
+
+      const days: { label: string; key: string; submitted: number; approved: number }[] = []
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date()
+        d.setDate(d.getDate() - i)
+        const key = d.toISOString().slice(0, 10)
+        const label = d.toLocaleDateString(undefined, { weekday: 'short' })
+        days.push({ label, key, submitted: 0, approved: 0 })
+      }
+      for (const r of rows) {
+        const key = r.submitted_at.slice(0, 10)
+        const bucket = days.find((d) => d.key === key)
+        if (bucket) {
+          bucket.submitted += 1
+          if (r.status === 'approved') bucket.approved += 1
+        }
+      }
+      setChartDays(days.map(({ label, submitted, approved }) => ({ label, submitted, approved })))
     }
 
     void loadStats()
@@ -330,34 +351,85 @@ export function AdminDashboardPage() {
             </div>
 
             <div className="mt-6 overflow-hidden">
-              <svg
-                viewBox="0 0 640 180"
-                className="h-44 w-full"
-                role="img"
-                aria-label="Verification activity chart"
-              >
-                <g stroke="#f1f5f9" strokeWidth="1">
-                  <line x1="0" y1="35" x2="640" y2="35" />
-                  <line x1="0" y1="80" x2="640" y2="80" />
-                  <line x1="0" y1="125" x2="640" y2="125" />
-                  <line x1="0" y1="165" x2="640" y2="165" />
-                </g>
-                <path
-                  d="M16 115 C 80 40, 140 135, 210 95 C 280 55, 340 50, 410 95 C 480 140, 550 75, 624 105"
-                  fill="none"
-                  stroke="#1d4ed8"
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M16 135 C 90 95, 160 120, 230 110 C 300 100, 360 130, 430 85 C 500 45, 560 130, 624 125"
-                  fill="none"
-                  stroke="#10b981"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                />
-                <circle cx="410" cy="95" r="5" fill="#1d4ed8" stroke="#ffffff" strokeWidth="2" />
-              </svg>
+              {(() => {
+                const maxVal = Math.max(
+                  1,
+                  ...chartDays.map((d) => Math.max(d.submitted, d.approved)),
+                )
+                const ptsSubmitted = chartDays
+                  .map((d, i) => {
+                    const x = 32 + i * 96
+                    const y = 145 - (d.submitted / maxVal) * 110
+                    return `${x},${y}`
+                  })
+                  .join(' ')
+                const ptsApproved = chartDays
+                  .map((d, i) => {
+                    const x = 32 + i * 96
+                    const y = 145 - (d.approved / maxVal) * 110
+                    return `${x},${y}`
+                  })
+                  .join(' ')
+
+                return (
+                  <svg
+                    viewBox="0 0 640 180"
+                    className="h-44 w-full"
+                    role="img"
+                    aria-label="Live 7-day verification activity chart"
+                  >
+                    <g stroke="#f1f5f9" strokeWidth="1">
+                      <line x1="0" y1="35" x2="640" y2="35" />
+                      <line x1="0" y1="90" x2="640" y2="90" />
+                      <line x1="0" y1="145" x2="640" y2="145" />
+                    </g>
+                    {chartDays.length > 0 && (
+                      <>
+                        <polyline
+                          fill="none"
+                          stroke="#1d4ed8"
+                          strokeWidth="3.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          points={ptsSubmitted}
+                        />
+                        <polyline
+                          fill="none"
+                          stroke="#10b981"
+                          strokeWidth="3"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          points={ptsApproved}
+                        />
+                        {chartDays.map((d, i) => {
+                          const x = 32 + i * 96
+                          const ySub = 145 - (d.submitted / maxVal) * 110
+                          const yApp = 145 - (d.approved / maxVal) * 110
+                          return (
+                            <g key={d.label + i}>
+                              <circle cx={x} cy={ySub} r="4.5" fill="#1d4ed8" stroke="#ffffff" strokeWidth="2">
+                                <title>{`${d.label}: ${d.submitted} submitted`}</title>
+                              </circle>
+                              <circle cx={x} cy={yApp} r="4" fill="#10b981" stroke="#ffffff" strokeWidth="2">
+                                <title>{`${d.label}: ${d.approved} approved`}</title>
+                              </circle>
+                              <text
+                                x={x}
+                                y="170"
+                                textAnchor="middle"
+                                fontSize="11"
+                                fill="#94a3b8"
+                              >
+                                {d.label}
+                              </text>
+                            </g>
+                          )
+                        })}
+                      </>
+                    )}
+                  </svg>
+                )
+              })()}
             </div>
           </section>
 

@@ -10,11 +10,11 @@ import {
   Search,
   Send,
   ShieldCheck,
-  Sparkles,
   UserCheck,
   Users,
 } from 'lucide-react'
 import graduateImg from '../assets/dhiu-graduate.png'
+import howItWorkImg from '../assets/how-it-work.png'
 import { OpportunityCard } from '../components/opportunities/OpportunityCard'
 import {
   fetchApprovedInstitutions,
@@ -286,23 +286,15 @@ export function HomePage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid items-center gap-12 lg:grid-cols-12">
             <div className="relative flex justify-center lg:col-span-5">
-              <div className="relative flex h-[360px] w-[320px] items-end justify-center sm:h-[400px] sm:w-[360px]">
+              <div className="relative flex items-center justify-center">
                 <div
                   aria-hidden="true"
-                  className="absolute bottom-6 h-64 w-64 rounded-[42%_58%_60%_40%/45%_45%_55%_55%] bg-edu-600/15 ring-1 ring-edu-200/70 sm:h-72 sm:w-72"
-                />
-                <div
-                  aria-hidden="true"
-                  className="absolute bottom-10 h-52 w-52 rounded-[55%_45%_40%_60%/55%_60%_40%_45%] bg-edu-600"
-                />
-                <Sparkles
-                  aria-hidden="true"
-                  className="absolute left-6 top-16 h-6 w-6 text-edu-600"
+                  className="absolute inset-x-8 bottom-4 h-44 rounded-full bg-edu-100/70 blur-2xl"
                 />
                 <img
-                  src={graduateImg}
+                  src={howItWorkImg}
                   alt="DHIU graduate preparing for career and academic opportunities"
-                  className="hero-image-fade relative z-10 h-[340px] w-auto object-contain sm:h-[380px]"
+                  className="relative z-10 h-[340px] w-auto object-contain drop-shadow-md sm:h-[400px]"
                 />
               </div>
             </div>

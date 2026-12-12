@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { ShieldCheck } from 'lucide-react'
+import { Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthContext'
 import { dashboardPath } from '../features/auth/types'
 import { supabase } from '../lib/supabase/client'
@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase/client'
 export function AdminLoginPage() {
   const { session, role, refresh } = useAuth()
   const [message, setMessage] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
 
@@ -81,14 +82,24 @@ export function AdminLoginPage() {
             </label>
             <label className="block text-xs font-semibold text-slate-700">
               Password
-              <input
-                name="password"
-                type="password"
-                required
-                autoComplete="current-password"
-                placeholder="••••••••"
-                className="mt-1.5 w-full rounded-full border border-slate-200 px-4 py-2.5 text-sm text-slate-900 focus:border-edu-600 focus:outline-none"
-              />
+              <div className="relative mt-1.5">
+                <input
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  placeholder="••••••••"
+                  className="w-full rounded-full border border-slate-200 py-2.5 pl-4 pr-11 text-sm text-slate-900 focus:border-edu-600 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-600"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </label>
 
             {message && (
