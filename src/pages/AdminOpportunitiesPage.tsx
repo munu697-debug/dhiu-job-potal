@@ -34,6 +34,9 @@ export function AdminOpportunitiesPage() {
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [showAdd, setShowAdd] = useState(false)
+  const [selectedType, setSelectedType] = useState('job')
+  const [applicationTemplate, setApplicationTemplate] = useState<'standard' | 'morocco_training'>('standard')
+  const [editingItem, setEditingItem] = useState<AdminOpportunityRow | null>(null)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -48,7 +51,8 @@ export function AdminOpportunitiesPage() {
         .select(
           'id,title,opportunity_type,location,work_mode,description,status,review_notes,created_at,institutions(name)',
         )
-        .order('created_at', { ascending: false }),
+        .order('created_at', { ascending: false })
+        .limit(100),
       supabase
         .from('institutions')
         .select('id,name')
@@ -95,7 +99,8 @@ export function AdminOpportunitiesPage() {
   async function handleCreateOpportunity(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!supabase) return
-    const form = new FormData(e.currentTarget)
+    const formEl = e.currentTarget
+    const form = new FormData(formEl)
     const deadlineVal = String(form.get('deadline') ?? '').trim()
     const reqs = String(form.get('requirements') ?? '')
       .split('\n')
@@ -124,10 +129,34 @@ export function AdminOpportunitiesPage() {
     } else {
       setMessage('Opportunity created and published.')
       setShowAdd(false)
-      e.currentTarget.reset()
+      setFilter('published')
+      formEl.reset()
       await reload()
     }
     setCreating(false)
+  }
+
+  async function handleUpdateOpportunity(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!supabase || !editingItem) return
+    const form = new FormData(e.currentTarget)
+    const { error: upErr } = await supabase
+      .from('opportunities')
+      .update({
+        title: String(form.get('title') ?? '').trim(),
+        location: String(form.get('location') ?? '').trim(),
+        description: String(form.get('description') ?? '').trim(),
+        status: String(form.get('status') ?? editingItem.status),
+      })
+      .eq('id', editingItem.id)
+
+    if (upErr) {
+      setError(upErr.message)
+    } else {
+      setMessage('Opportunity updated.')
+      setEditingItem(null)
+      await reload()
+    }
   }
 
   const visible =
@@ -178,12 +207,30 @@ export function AdminOpportunitiesPage() {
                 </option>
               ))}
             </select>
-            <select name="opportunity_type" required className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm">
+            <select
+              name="opportunity_type"
+              required
+              value={selectedType}
+              onChange={(e) => setSelectedType(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm"
+            >
               <option value="job">Job (Employment)</option>
               <option value="exchange">Academic Exchange Programme</option>
               <option value="dora">Training Programme</option>
               <option value="exchange">IDSP</option>
             </select>
+            {selectedType === 'dora' && (
+              <select
+                value={applicationTemplate}
+                onChange={(e) =>
+                  setApplicationTemplate(e.target.value as 'standard' | 'morocco_training')
+                }
+                className="rounded-xl border border-edu-200 bg-edu-50/40 px-3.5 py-2 text-sm text-edu-900"
+              >
+                <option value="standard">Standard Application Form</option>
+                <option value="morocco_training">Morocco Common Application (6-Section OGEA Form)</option>
+              </select>
+            )}
             <input name="title" required minLength={3} placeholder="Opportunity Title *" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
             <input name="category" required defaultValue="General" placeholder="Category (e.g. Islamic Education)" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
             <input name="location" required placeholder="Location *" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
@@ -332,6 +379,13 @@ export function AdminOpportunitiesPage() {
                       Reject
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setEditingItem(opp)}
+                    className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Edit
+                  </button>
                   {opp.status === 'published' && (
                     <button
                       type="button"
@@ -346,6 +400,77 @@ export function AdminOpportunitiesPage() {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {editingItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={handleUpdateOpportunity}
+            className="w-full max-w-lg space-y-4 rounded-3xl bg-white p-6 shadow-2xl"
+          >
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              Edit Opportunity
+            </h2>
+            <label className="block text-xs font-semibold text-slate-700">
+              Title *
+              <input
+                name="title"
+                required
+                defaultValue={editingItem.title}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+              />
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                Location *
+                <input
+                  name="location"
+                  required
+                  defaultValue={editingItem.location}
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-slate-700">
+                Status
+                <select
+                  name="status"
+                  defaultValue={editingItem.status}
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-normal"
+                >
+                  <option value="published">Published</option>
+                  <option value="pending_review">Pending Review</option>
+                  <option value="draft">Draft</option>
+                  <option value="closed">Closed</option>
+                </select>
+              </label>
+            </div>
+            <label className="block text-xs font-semibold text-slate-700">
+              Description *
+              <textarea
+                name="description"
+                required
+                rows={3}
+                defaultValue={editingItem.description}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 p-3 text-sm font-normal"
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700"
+              >
+                Save Changes
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

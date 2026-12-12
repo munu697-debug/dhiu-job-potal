@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
-import { Download, Eye, FileText, Plus, Save, Trash2, Upload, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Download, Eye, FileText, Info, Plus, Save, ShieldCheck, Trash2, Upload, X } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthContext'
+import { supabase } from '../lib/supabase/client'
 import {
   COMMITMENT_YEARS,
   EXPERIENCE_CATEGORIES,
@@ -59,10 +60,39 @@ export function HudawiProfileStudioPage() {
 
   const [tab, setTab] = useState<'builder' | 'documents'>('builder')
   const [showPreview, setShowPreview] = useState(false)
+  const [showFormatPopup, setShowFormatPopup] = useState(false)
   const [savedNotice, setSavedNotice] = useState('')
+  const [photoError, setPhotoError] = useState('')
   const [campusSearch, setCampusSearch] = useState('')
   const [deptSearch, setDeptSearch] = useState('')
   const [customLanguage, setCustomLanguage] = useState('')
+
+  // Embedded DHIU Verification state (Section 4)
+  const [dhiuId, setDhiuId] = useState('')
+  const [gradYear, setGradYear] = useState('')
+  const [verificationStatus, setVerificationStatus] = useState<string>('unverified')
+  const [verifying, setVerifying] = useState(false)
+  const [verifyMessage, setVerifyMessage] = useState('')
+  const [verifyError, setVerifyError] = useState('')
+
+  useEffect(() => {
+    if (!supabase || !session?.user.id) return
+    let active = true
+    void supabase
+      .from('hudawi_profiles')
+      .select('dhiu_id,graduation_year,verification_status')
+      .eq('user_id', session.user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!active || !data) return
+        setDhiuId(data.dhiu_id ?? '')
+        setGradYear(data.graduation_year ? String(data.graduation_year) : '')
+        setVerificationStatus(data.verification_status ?? 'unverified')
+      })
+    return () => {
+      active = false
+    }
+  }, [session?.user.id])
 
   const [cv, setCv] = useState<UnifiedCvProfile>(() => {
     try {
@@ -109,6 +139,11 @@ export function HudawiProfileStudioPage() {
 
   function handlePhotoUpload(file: File | null) {
     if (!file) return
+    setPhotoError('')
+    if (file.size > 6 * 1024 * 1024) {
+      setPhotoError('Profile photograph must be 6 MB or smaller.')
+      return
+    }
     const reader = new FileReader()
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -119,6 +154,40 @@ export function HudawiProfileStudioPage() {
       }
     }
     reader.readAsDataURL(file)
+  }
+
+  async function handleSubmitVerification() {
+    if (!supabase || !session?.user.id) return
+    setVerifyError('')
+    setVerifyMessage('')
+    if (!cv.pgDepartment) {
+      setVerifyError('Please select your PG Department above first.')
+      return
+    }
+    if (dhiuId.trim().length < 2) {
+      setVerifyError('Enter your DHIU Admission / ID Number.')
+      return
+    }
+    const yearNum = Number(gradYear)
+    if (!yearNum || yearNum < 1950 || yearNum > 2100) {
+      setVerifyError('Enter a valid graduation year.')
+      return
+    }
+    setVerifying(true)
+    const { error: rpcError } = await supabase.rpc('submit_dhiu_verification', {
+      p_dhiu_id: dhiuId.trim(),
+      p_programme: cv.pgDepartment,
+      p_graduation_year: yearNum,
+      p_department: null,
+      p_academic_year: null,
+    })
+    if (rpcError) {
+      setVerifyError(rpcError.message)
+    } else {
+      setVerificationStatus('pending')
+      setVerifyMessage('DHIU verification details submitted for administrator review.')
+    }
+    setVerifying(false)
   }
 
   function toggleSkill(name: string, category: string) {
@@ -201,37 +270,49 @@ export function HudawiProfileStudioPage() {
       )}
 
       {/* Mode Tabs */}
-      <div className="flex gap-2 border-b border-slate-200 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setTab('builder')}
+            className={`rounded-full px-4 py-2 text-xs font-semibold ${
+              tab === 'builder'
+                ? 'bg-edu-600 text-white'
+                : 'bg-white text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            Form
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('documents')}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold ${
+              tab === 'documents'
+                ? 'bg-edu-600 text-white'
+                : 'bg-white text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Uploaded CV
+          </button>
+        </div>
+
         <button
           type="button"
-          onClick={() => setTab('builder')}
-          className={`rounded-full px-4 py-2 text-xs font-semibold ${
-            tab === 'builder'
-              ? 'bg-edu-600 text-white'
-              : 'bg-white text-slate-600 hover:bg-slate-100'
-          }`}
+          onClick={() => setShowFormatPopup(true)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-edu-200 bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100"
         >
-          Unified CV Builder
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('documents')}
-          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold ${
-            tab === 'documents'
-              ? 'bg-edu-600 text-white'
-              : 'bg-white text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <FileText className="h-3.5 w-3.5" />
-          Uploaded Documents
+          <Info className="h-3.5 w-3.5" />
+          CV Format Guidelines
         </button>
       </div>
 
       {tab === 'documents' ? (
         <DocumentsPage
-          title="Uploaded Documents"
-          subtitle="Upload and manage your private CV and supporting certificates."
+          title="Uploaded CV"
+          subtitle="Upload, preview, save, or replace your private CV (PDF, DOC, DOCX · Max 9 MB)."
           defaultType="cv"
+          cvOnly
         />
       ) : (
         <div className="space-y-6">
@@ -271,7 +352,7 @@ export function HudawiProfileStudioPage() {
                   )}
                   <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100">
                     <Upload className="h-3.5 w-3.5" />
-                    Upload Photo
+                    Upload Photo (Max 6 MB)
                     <input
                       type="file"
                       accept="image/png,image/jpeg"
@@ -280,6 +361,11 @@ export function HudawiProfileStudioPage() {
                     />
                   </label>
                 </div>
+                {photoError && (
+                  <p role="alert" className="mt-1.5 text-xs font-medium text-red-600">
+                    {photoError}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -416,6 +502,66 @@ export function HudawiProfileStudioPage() {
                   </option>
                 ))}
               </select>
+
+              {/* Embedded DHIU Verification under Section 4 */}
+              <div className="mt-4 space-y-3 rounded-2xl border border-edu-100 bg-edu-50/50 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-edu-600" />
+                    <span className="text-xs font-bold text-slate-900">
+                      DHIU Verification (Uses selected PG Department)
+                    </span>
+                  </div>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold capitalize text-edu-700 ring-1 ring-edu-200">
+                    Status: {verificationStatus}
+                  </span>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    DHIU Admission / ID Number *
+                    <input
+                      value={dhiuId}
+                      onChange={(e) => setDhiuId(e.target.value)}
+                      placeholder="e.g. DHIU-2024-0123"
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Graduation Year *
+                    <input
+                      type="number"
+                      min={1950}
+                      max={2100}
+                      value={gradYear}
+                      onChange={(e) => setGradYear(e.target.value)}
+                      placeholder="e.g. 2026"
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none"
+                    />
+                  </label>
+                </div>
+                {verifyError && (
+                  <p role="alert" className="text-xs font-medium text-red-700">
+                    {verifyError}
+                  </p>
+                )}
+                {verifyMessage && (
+                  <p role="status" className="text-xs font-medium text-emerald-700">
+                    {verifyMessage}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  disabled={verifying || verificationStatus === 'approved'}
+                  onClick={() => void handleSubmitVerification()}
+                  className="rounded-full bg-edu-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
+                >
+                  {verificationStatus === 'approved'
+                    ? 'Verified by DHIU'
+                    : verifying
+                      ? 'Submitting…'
+                      : 'Submit Verification'}
+                </button>
+              </div>
             </div>
           </section>
 
@@ -1133,6 +1279,47 @@ export function HudawiProfileStudioPage() {
               >
                 <Download className="h-3.5 w-3.5" />
                 Download A4 PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CV Format Guidelines Popup */}
+      {showFormatPopup && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="font-display text-lg font-bold text-slate-900">
+                Standardised A4 CV Format Guidelines
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowFormatPopup(false)}
+                className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <ul className="mt-4 list-disc space-y-2 pl-5 text-xs leading-relaxed text-slate-700">
+              <li>Generate a professional, standardised A4 PDF.</li>
+              <li>Display the student&apos;s photograph and personal details prominently at the top.</li>
+              <li>Use the official UG campus and PG department names.</li>
+              <li>Display a maximum of 12 selected skills with proficiency levels.</li>
+              <li>Present experience and achievements in a structured, readable format.</li>
+              <li>Show language proficiency for each selected language.</li>
+              <li>Display preferred job positions according to the student&apos;s ranking.</li>
+              <li>Automatically hide empty fields and subsections.</li>
+              <li>Use a clean, professional layout suitable for sharing with educational institutions, employers and other organisations.</li>
+              <li>Aim for a maximum of two pages, without reducing readability.</li>
+            </ul>
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowFormatPopup(false)}
+                className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700"
+              >
+                Got it
               </button>
             </div>
           </div>

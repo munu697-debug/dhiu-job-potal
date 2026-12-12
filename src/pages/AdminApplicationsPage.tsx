@@ -69,6 +69,7 @@ export function AdminApplicationsPage() {
   const [tab, setTab] = useState<'opportunities' | 'training'>('opportunities')
   const [items, setItems] = useState<AdminAppRow[]>([])
   const [trainingItems, setTrainingItems] = useState<TrainingAppRow[]>([])
+  const [trainingLoaded, setTrainingLoaded] = useState(false)
   const [filter, setFilter] = useState<string>('all')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -89,20 +90,28 @@ export function AdminApplicationsPage() {
         else setItems((data ?? []) as unknown as AdminAppRow[])
         setLoading(false)
       })
+    return () => {
+      active = false
+    }
+  }, [])
 
+  useEffect(() => {
+    if (!supabase || tab !== 'training' || trainingLoaded) return
+    let active = true
     void supabase
       .from('training_programme_applications')
       .select('id,reference_number,intake_year,dhiu_programme,applicant_name,applicant_email,status,internal_notes,created_at')
       .order('created_at', { ascending: false })
       .limit(100)
       .then(({ data }) => {
-        if (!active || !data) return
-        setTrainingItems(data as TrainingAppRow[])
+        if (!active) return
+        if (data) setTrainingItems(data as TrainingAppRow[])
+        setTrainingLoaded(true)
       })
     return () => {
       active = false
     }
-  }, [])
+  }, [tab, trainingLoaded])
 
   async function updateTrainingStatus(id: string, status: string) {
     if (!supabase) return

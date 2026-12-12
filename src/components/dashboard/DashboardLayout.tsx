@@ -34,7 +34,6 @@ interface NavItem {
 const ROLE_NAV: Record<AccountRole, NavItem[]> = {
   hudawi: [
     { label: 'Dashboard', to: '/hudawi/dashboard', icon: Home },
-    { label: 'Verification', to: '/hudawi/profile', icon: UserCheck },
     { label: 'Profile Studio', to: '/hudawi/cv', icon: FileCheck2 },
     { label: 'Applications', to: '/hudawi/applications', icon: FileText },
     { label: 'Find Jobs', to: '/hudawi/jobs', icon: Briefcase },

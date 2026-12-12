@@ -123,6 +123,7 @@ export function AdminInstitutionsPage() {
         'id,name,institution_type,description,official_email,phone,address,website,verification_status,review_notes,created_at,verified_at',
       )
       .order('created_at', { ascending: false })
+      .limit(100)
 
     if (fetchError) {
       setError(fetchError.message)
@@ -168,7 +169,8 @@ export function AdminInstitutionsPage() {
   async function handleCreateInstitution(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!supabase) return
-    const form = new FormData(e.currentTarget)
+    const formEl = e.currentTarget
+    const form = new FormData(formEl)
     setCreating(true)
     setError('')
     setMessage('')
@@ -188,7 +190,10 @@ export function AdminInstitutionsPage() {
     } else {
       setMessage('Institution created and approved.')
       setShowAdd(false)
-      e.currentTarget.reset()
+      if (filter !== 'all' && filter !== 'approved') {
+        setFilter('approved')
+      }
+      formEl.reset()
       await reload()
     }
     setCreating(false)

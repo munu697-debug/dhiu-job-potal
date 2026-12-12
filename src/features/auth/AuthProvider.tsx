@@ -26,11 +26,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const client = supabase
     let alive = true
     let request = 0
+    let loadedUserId: string | null = null
 
-    async function load(next: Session | null) {
+    async function load(next: Session | null, force = false) {
       const current = ++request
       if (!next) {
+        loadedUserId = null
         if (alive) { setSession(null); setProfile(null); setRole(null); setLoading(false) }
+        return
+      }
+      if (!force && loadedUserId === next.user.id) {
+        if (alive) setSession(next)
         return
       }
       if (alive) { setLoading(true); setSession(next) }
@@ -39,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         client.from('user_roles').select('role').eq('user_id', next.user.id).single(),
       ])
       if (!alive || current !== request) return
+      loadedUserId = next.user.id
       setProfile(profileResult.data as AccountProfile | null)
       setRole((roleResult.data?.role as AccountRole) ?? null)
       setError(accountError(profileResult.error?.message ?? roleResult.error?.message ?? null))
@@ -46,8 +53,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     // The callback does no async Supabase calls, avoiding auth lock contention.
-    const { data: { subscription } } = client.auth.onAuthStateChange((_event, next) => {
-      window.setTimeout(() => { if (alive) void load(next) }, 0)
+    const { data: { subscription } } = client.auth.onAuthStateChange((event, next) => {
+      const force = event === 'USER_UPDATED' || event === 'SIGNED_IN'
+      window.setTimeout(() => { if (alive) void load(next, force) }, 0)
     })
     void client.auth.getSession().then(({ data }) => { if (alive) void load(data.session) })
     return () => { alive = false; request++; subscription.unsubscribe() }

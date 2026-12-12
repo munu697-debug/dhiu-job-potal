@@ -104,10 +104,10 @@ export function AccountPage({ title }: { title: string }) {
             </span>
             <div>
               <p className="font-display text-sm font-bold text-slate-900 sm:text-base">
-                Complete Your Unified CV Profile
+                Complete Your Unified CV Profile &amp; DHIU Verification
               </p>
               <p className="mt-0.5 text-xs text-slate-600">
-                Fill out the 9-section DHIU Unified CV questionnaire in Profile Studio to generate your standardised A4 CV.
+                Fill out the Profile Studio form, submit your DHIU admission details for verification, and generate your standardised A4 CV.
               </p>
             </div>
           </div>

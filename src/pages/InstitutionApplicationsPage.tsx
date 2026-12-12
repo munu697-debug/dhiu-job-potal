@@ -76,6 +76,7 @@ export function InstitutionApplicationsPage() {
         'id,opportunity_id,applicant_id,cover_letter,status,interview_at,submitted_at,opportunities(id,title,opportunity_type),profiles!applications_applicant_id_fkey(full_name,email,phone),application_documents(document_id,documents(id,original_filename,document_type))',
       )
       .order('submitted_at', { ascending: false })
+      .limit(100)
 
     if (fetchError) setError(fetchError.message)
     else setItems((data ?? []) as unknown as InstitutionApplicationRow[])
