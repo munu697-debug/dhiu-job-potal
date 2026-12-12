@@ -38,7 +38,7 @@ const HOW_IT_WORKS_STEPS = [
   {
     title: 'Discover Eligible Opportunities',
     description:
-      'Browse jobs, DORA programmes, academic exchanges, and internships tailored to your verified role.',
+      'Browse jobs and academic exchange programmes tailored to your verified role.',
     icon: FileCheck2,
   },
   {
@@ -96,7 +96,7 @@ export function HomePage() {
               </h1>
 
               <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
-                Connect with verified DHIU institutions, mosques, academic exchange programmes, DORA fellowships, and postgraduate internships in one trusted platform.
+                Connect with verified DHIU institutions, mosques, academic exchange programmes, and training programmes in one trusted platform.
               </p>
 
               {/* Floating Unified Search Bar */}
@@ -137,8 +137,7 @@ export function HomePage() {
                     >
                       <option value="/jobs">Find Jobs (Hudawis)</option>
                       <option value="/academic-exchange">Academic Exchange</option>
-                      <option value="/dora">DORA Programme</option>
-                      <option value="/internships">PG Internships</option>
+                      <option value="/dora">IDSP</option>
                     </select>
                   </div>
                 </div>
@@ -356,7 +355,7 @@ export function HomePage() {
                   Explore Opportunities
                 </h2>
                 <p className="mt-3 text-sm leading-relaxed text-slate-600">
-                  Browse verified opportunities across Jobs, DORA, Academic Exchange, and Internships published by approved DHIU institutions.
+                  Browse verified opportunities across Jobs, Academic Exchange, and Training Programmes published by approved DHIU institutions.
                 </p>
               </div>
 

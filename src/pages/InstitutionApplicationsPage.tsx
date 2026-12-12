@@ -62,12 +62,8 @@ export function InstitutionApplicationsPage() {
   const userId = session?.user.id
   const [items, setItems] = useState<InstitutionApplicationRow[]>([])
   const [filter, setFilter] = useState<string>('all')
-  const [notes, setNotes] = useState<Record<string, string>>({})
-  const [interviewDates, setInterviewDates] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
-  const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
 
   const reload = useCallback(async () => {
     if (!supabase || !userId) return
@@ -89,39 +85,6 @@ export function InstitutionApplicationsPage() {
   useEffect(() => {
     void Promise.resolve().then(reload)
   }, [reload])
-
-  async function updateStatus(
-    id: string,
-    newStatus: 'under_review' | 'shortlisted' | 'interview' | 'rejected' | 'accepted',
-  ) {
-    if (!supabase) return
-    const interviewVal = interviewDates[id]
-    if (newStatus === 'interview' && !interviewVal) {
-      setError('Select an interview date and time before scheduling.')
-      return
-    }
-    setBusyId(id)
-    setError('')
-    setMessage('')
-
-    const { error: rpcError } = await supabase.rpc('update_application_status', {
-      p_application_id: id,
-      p_new_status: newStatus,
-      p_notes: (notes[id] ?? '').trim() || null,
-      p_interview_at:
-        newStatus === 'interview' && interviewVal
-          ? new Date(interviewVal).toISOString()
-          : null,
-    })
-
-    if (rpcError) setError(rpcError.message)
-    else {
-      setMessage(`Applicant updated to ${newStatus.replace('_', ' ')}.`)
-      void supabase.functions.invoke('send-notifications').catch(() => {})
-      await reload()
-    }
-    setBusyId(null)
-  }
 
   const visible =
     filter === 'all' ? items : items.filter((item) => item.status === filter)
@@ -174,11 +137,6 @@ export function InstitutionApplicationsPage() {
       {error && (
         <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm text-red-800">
           {error}
-        </p>
-      )}
-      {message && (
-        <p role="status" className="rounded-2xl bg-edu-50 p-4 text-sm text-edu-800">
-          {message}
         </p>
       )}
 
@@ -259,81 +217,6 @@ export function InstitutionApplicationsPage() {
                 </p>
               )}
 
-              {app.status !== 'withdrawn' && (
-                <div className="mt-5 space-y-3 border-t border-slate-100 pt-4">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Decision Note (optional)
-                      <input
-                        type="text"
-                        value={notes[app.id] ?? ''}
-                        onChange={(e) =>
-                          setNotes((prev) => ({ ...prev, [app.id]: e.target.value }))
-                        }
-                        placeholder="Feedback or instructions..."
-                        className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none"
-                      />
-                    </label>
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Interview Date &amp; Time (for Interview action)
-                      <input
-                        type="datetime-local"
-                        value={interviewDates[app.id] ?? ''}
-                        onChange={(e) =>
-                          setInterviewDates((prev) => ({
-                            ...prev,
-                            [app.id]: e.target.value,
-                          }))
-                        }
-                        className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={() => void updateStatus(app.id, 'under_review')}
-                      className="rounded-full border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                    >
-                      Under Review
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={() => void updateStatus(app.id, 'shortlisted')}
-                      className="rounded-full bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
-                    >
-                      Shortlist
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={() => void updateStatus(app.id, 'interview')}
-                      className="rounded-full bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                    >
-                      Schedule Interview
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={() => void updateStatus(app.id, 'accepted')}
-                      className="rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                    >
-                      Accept
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={() => void updateStatus(app.id, 'rejected')}
-                      className="rounded-full border border-red-200 px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
-                    >
-                      Reject
-                    </button>
-                  </div>
-                </div>
-              )}
             </article>
           ))}
         </div>

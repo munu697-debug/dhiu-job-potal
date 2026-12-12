@@ -25,7 +25,7 @@ const roles: {
   },
   {
     id: 'degree_student',
-    label: 'IDSEP',
+    label: 'UG',
     bannerText: 'As an IDSEP (Degree) student you get: Apply for Intra Departmental Student Exchange Programs.',
     icon: Plane,
   },
@@ -47,8 +47,6 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
   const location = useLocation()
 
   if (session && role) return <Navigate to={dashboardPath(role)} replace />
-
-  const activeRole = roles.find((r) => r.id === selectedRole) ?? roles[0]
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -148,12 +146,6 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
         )}
 
         <div className="mt-6 rounded-3xl border border-slate-100 bg-white p-6 shadow-xl shadow-slate-200/50 sm:p-8">
-          {mode === 'register' && (
-            <div className="mb-5 rounded-2xl bg-sky-50 px-4 py-3 text-xs font-medium text-edu-700 sm:text-sm">
-              {activeRole.bannerText}
-            </div>
-          )}
-
           <form className="space-y-4" onSubmit={submit}>
             {mode === 'register' ? (
               <>

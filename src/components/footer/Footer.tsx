@@ -43,12 +43,7 @@ export function Footer() {
               </li>
               <li>
                 <Link to="/dora" className="hover:text-edu-600">
-                  DORA Programme
-                </Link>
-              </li>
-              <li>
-                <Link to="/internships" className="hover:text-edu-600">
-                  PG Internships
+                  IDSP
                 </Link>
               </li>
             </ul>

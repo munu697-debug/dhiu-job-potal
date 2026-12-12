@@ -1,11 +1,62 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Building2, CheckCircle2, Clock, ShieldAlert, XCircle } from 'lucide-react'
+import * as XLSX from 'xlsx'
+import {
+  Building2,
+  CheckCircle2,
+  Clock,
+  Download,
+  FileSpreadsheet,
+  Plus,
+  ShieldAlert,
+  Trash2,
+  Upload,
+  XCircle,
+} from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import { ExportButtons } from '../components/common/ExportButtons'
 import type { ExportSection } from '../lib/utils/exportDetails'
 
 type InstStatus = 'pending' | 'approved' | 'rejected' | 'suspended'
+type InstType = 'institute' | 'mosque' | 'smf' | 'other'
+
+interface BulkInstitutionRow {
+  rowNumber: number
+  name: string
+  institution_type: InstType
+  official_email: string
+  phone: string
+  address: string
+  website: string
+  description: string
+  error: string | null
+}
+
+function normalizeInstType(raw: unknown): InstType {
+  const val = String(raw ?? '').trim().toLowerCase()
+  if (val === 'mosque' || val === 'masjid') return 'mosque'
+  if (val === 'smf') return 'smf'
+  if (val === 'other' || val === 'other organisation') return 'other'
+  return 'institute'
+}
+
+function downloadSampleExcel() {
+  const sample = [
+    {
+      name: 'Darul Huda Islamic University',
+      institution_type: 'institute',
+      official_email: 'info@dhiu.in',
+      phone: '+91 494 2463155',
+      address: 'Hidaya Nagar, Chemmad, Malappuram, Kerala',
+      website: 'https://dhiu.in',
+      description: 'Islamic and modern higher education university',
+    },
+  ]
+  const ws = XLSX.utils.json_to_sheet(sample)
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, 'Institutions')
+  XLSX.writeFile(wb, 'dhiu-institutions-template.xlsx')
+}
 
 interface InstitutionRow {
   id: string
@@ -53,6 +104,12 @@ export function AdminInstitutionsPage() {
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [showAdd, setShowAdd] = useState(false)
+  const [addMode, setAddMode] = useState<'single' | 'excel'>('single')
+  const [creating, setCreating] = useState(false)
+  const [excelRows, setExcelRows] = useState<BulkInstitutionRow[]>([])
+  const [excelFileName, setExcelFileName] = useState('')
+  const [importing, setImporting] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
@@ -108,6 +165,150 @@ export function AdminInstitutionsPage() {
     setBusyId(null)
   }
 
+  async function handleCreateInstitution(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!supabase) return
+    const form = new FormData(e.currentTarget)
+    setCreating(true)
+    setError('')
+    setMessage('')
+
+    const { error: rpcError } = await supabase.rpc('admin_create_institution', {
+      p_name: String(form.get('name') ?? '').trim(),
+      p_institution_type: String(form.get('institution_type') ?? 'institute'),
+      p_official_email: String(form.get('official_email') ?? '').trim(),
+      p_description: String(form.get('description') ?? '').trim() || null,
+      p_phone: String(form.get('phone') ?? '').trim() || null,
+      p_address: String(form.get('address') ?? '').trim() || null,
+      p_website: String(form.get('website') ?? '').trim() || null,
+    })
+
+    if (rpcError) {
+      setError(rpcError.message)
+    } else {
+      setMessage('Institution created and approved.')
+      setShowAdd(false)
+      e.currentTarget.reset()
+      await reload()
+    }
+    setCreating(false)
+  }
+
+  async function handleExcelFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setError('')
+    setMessage('')
+    setExcelFileName(file.name)
+
+    try {
+      const buffer = await file.arrayBuffer()
+      const workbook = XLSX.read(buffer, { type: 'array' })
+      const firstSheet = workbook.SheetNames[0]
+      if (!firstSheet) {
+        setError('The uploaded Excel file has no sheets.')
+        setExcelRows([])
+        return
+      }
+      const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+        workbook.Sheets[firstSheet],
+        { defval: '' },
+      )
+      if (rawRows.length === 0) {
+        setError('The uploaded file is empty.')
+        setExcelRows([])
+        return
+      }
+
+      const parsed: BulkInstitutionRow[] = rawRows.map((raw, idx) => {
+        const lower: Record<string, string> = {}
+        for (const [k, v] of Object.entries(raw)) {
+          lower[k.trim().toLowerCase().replace(/\s+/g, '_')] = String(v ?? '').trim()
+        }
+
+        const name = lower.name || lower.institution_name || lower.institution || ''
+        const official_email =
+          lower.official_email || lower.email || lower.official_mail || ''
+        const phone = lower.phone || lower.mobile || lower.contact || ''
+        const address = lower.address || lower.location || ''
+        const website = lower.website || lower.url || ''
+        const description = lower.description || lower.about || ''
+        const institution_type = normalizeInstType(
+          lower.institution_type || lower.type || 'institute',
+        )
+
+        let rowError: string | null = null
+        if (name.length < 2) {
+          rowError = 'Institution name is required (min 2 chars).'
+        } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(official_email)) {
+          rowError = 'Valid official email is required.'
+        }
+
+        return {
+          rowNumber: idx + 2,
+          name,
+          institution_type,
+          official_email,
+          phone,
+          address,
+          website,
+          description,
+          error: rowError,
+        }
+      })
+
+      setExcelRows(parsed)
+    } catch {
+      setError('Could not read the Excel/CSV file. Please check the format.')
+      setExcelRows([])
+    }
+  }
+
+  async function handleBulkImport() {
+    if (!supabase) return
+    const validRows = excelRows.filter((r) => !r.error)
+    if (validRows.length === 0) {
+      setError('No valid rows to import.')
+      return
+    }
+
+    setImporting(true)
+    setError('')
+    setMessage('')
+
+    let successCount = 0
+    const failedMessages: string[] = []
+
+    for (const row of validRows) {
+      const { error: rpcError } = await supabase.rpc('admin_create_institution', {
+        p_name: row.name,
+        p_institution_type: row.institution_type,
+        p_official_email: row.official_email,
+        p_description: row.description || null,
+        p_phone: row.phone || null,
+        p_address: row.address || null,
+        p_website: row.website || null,
+      })
+      if (rpcError) {
+        failedMessages.push(`Row ${row.rowNumber} (${row.name}): ${rpcError.message}`)
+      } else {
+        successCount += 1
+      }
+    }
+
+    if (failedMessages.length > 0) {
+      setError(failedMessages.slice(0, 3).join(' | '))
+    }
+    if (successCount > 0) {
+      setMessage(`${successCount} institution(s) imported and approved.`)
+      setExcelRows([])
+      setExcelFileName('')
+      setShowAdd(false)
+      await reload()
+    }
+    setImporting(false)
+  }
+
   const visible =
     filter === 'all'
       ? items
@@ -131,15 +332,210 @@ export function AdminInstitutionsPage() {
           </p>
         </div>
 
-        {visible.length > 0 && (
-          <ExportButtons
-            filename="dhiu-institutions-report"
-            title="Registered Institutions Report"
-            subtitle={`Filter: ${filter} (${visible.length} institution(s))`}
-            sections={() => visible.map(institutionToSection)}
-          />
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAdd((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-full bg-edu-600 px-4 py-2 text-xs font-semibold text-white hover:bg-edu-700"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add Institution
+          </button>
+          {visible.length > 0 && (
+            <ExportButtons
+              filename="dhiu-institutions-report"
+              title="Registered Institutions Report"
+              subtitle={`Filter: ${filter} (${visible.length} institution(s))`}
+              sections={() => visible.map(institutionToSection)}
+            />
+          )}
+        </div>
       </div>
+
+      {showAdd && (
+        <div className="space-y-4 rounded-3xl border border-edu-100 bg-white p-6 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <h2 className="font-display text-base font-bold text-slate-900">
+              Add &amp; Approve Institution
+            </h2>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setAddMode('single')}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  addMode === 'single'
+                    ? 'bg-edu-600 text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                Single Institution
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddMode('excel')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  addMode === 'excel'
+                    ? 'bg-edu-600 text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                Bulk Excel / CSV Import
+              </button>
+            </div>
+          </div>
+
+          {addMode === 'single' ? (
+            <form onSubmit={handleCreateInstitution} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input name="name" required minLength={2} placeholder="Institution Name *" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+                <select name="institution_type" className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm">
+                  <option value="institute">Educational Institute</option>
+                  <option value="mosque">Mosque</option>
+                  <option value="smf">SMF</option>
+                  <option value="other">Other Organisation</option>
+                </select>
+                <input name="official_email" type="email" required placeholder="Official Email *" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+                <input name="phone" type="tel" placeholder="Phone (optional)" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+                <input name="address" placeholder="Address / Location" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+                <input name="website" type="url" placeholder="Website (optional)" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+              </div>
+              <textarea name="description" rows={2} placeholder="Description (optional)" className="w-full rounded-xl border border-slate-200 p-3 text-sm" />
+              <div className="flex gap-2">
+                <button type="submit" disabled={creating} className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50">
+                  {creating ? 'Creating…' : 'Create & Approve'}
+                </button>
+                <button type="button" onClick={() => setShowAdd(false)} className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-edu-200 bg-edu-50/40 p-4">
+                <div>
+                  <p className="text-xs font-semibold text-slate-800">
+                    Upload an Excel (.xlsx, .xls) or CSV (.csv) file
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Required columns: <span className="font-medium">name</span>, <span className="font-medium">official_email</span>. Optional: institution_type, phone, address, website, description.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={downloadSampleExcel}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <Download className="h-3.5 w-3.5 text-edu-600" />
+                    Sample Excel
+                  </button>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-600 px-4 py-2 text-xs font-semibold text-white hover:bg-edu-700">
+                    <Upload className="h-3.5 w-3.5" />
+                    {excelFileName ? 'Change File' : 'Choose Excel File'}
+                    <input
+                      type="file"
+                      accept=".xlsx,.xls,.csv"
+                      onChange={handleExcelFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {excelFileName && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                  <span>
+                    File: <strong className="text-slate-900">{excelFileName}</strong> — {excelRows.length} row(s) found ({excelRows.filter((r) => !r.error).length} valid)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExcelRows([])
+                      setExcelFileName('')
+                    }}
+                    className="font-semibold text-red-600 hover:underline"
+                  >
+                    Clear Preview
+                  </button>
+                </div>
+              )}
+
+              {excelRows.length > 0 && (
+                <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-600">
+                      <tr>
+                        <th className="px-3 py-2.5 font-semibold">Row</th>
+                        <th className="px-3 py-2.5 font-semibold">Institution Name</th>
+                        <th className="px-3 py-2.5 font-semibold">Type</th>
+                        <th className="px-3 py-2.5 font-semibold">Official Email</th>
+                        <th className="px-3 py-2.5 font-semibold">Location</th>
+                        <th className="px-3 py-2.5 font-semibold">Status</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Remove</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {excelRows.map((row) => (
+                        <tr key={row.rowNumber} className={row.error ? 'bg-red-50/50' : 'bg-white'}>
+                          <td className="px-3 py-2 text-slate-500">{row.rowNumber}</td>
+                          <td className="px-3 py-2 font-medium text-slate-900">{row.name || '—'}</td>
+                          <td className="px-3 py-2 capitalize text-slate-600">{row.institution_type}</td>
+                          <td className="px-3 py-2 text-slate-600">{row.official_email || '—'}</td>
+                          <td className="px-3 py-2 text-slate-600">{row.address || '—'}</td>
+                          <td className="px-3 py-2">
+                            {row.error ? (
+                              <span className="font-semibold text-red-600">{row.error}</span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">
+                                <CheckCircle2 className="h-3 w-3" /> Ready
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExcelRows((prev) =>
+                                  prev.filter((r) => r.rowNumber !== row.rowNumber),
+                                )
+                              }
+                              className="rounded-lg p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                              title="Remove row"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={importing || excelRows.filter((r) => !r.error).length === 0}
+                  onClick={handleBulkImport}
+                  className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
+                >
+                  {importing
+                    ? 'Importing…'
+                    : `Import & Approve (${excelRows.filter((r) => !r.error).length})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAdd(false)}
+                  className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Filter Tabs */}
       <div className="flex flex-wrap gap-2">

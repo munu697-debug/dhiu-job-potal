@@ -1,0 +1,658 @@
+import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { CheckCircle2, FileText, ShieldCheck, Upload } from 'lucide-react'
+import { useAuth } from '../features/auth/AuthContext'
+import { supabase } from '../lib/supabase/client'
+
+const BATCH_OPTIONS = Array.from({ length: 30 }, (_, i) => `Batch ${i + 1}`)
+const INTAKE_YEARS = [2026, 2027, 2028, 2029, 2030]
+
+interface UploadedDocInfo {
+  fileName: string
+  fileSize: number
+  mimeType: string
+}
+
+export function TrainingProgrammeApplicationPage() {
+  const { session, profile } = useAuth()
+  const [intakeYear, setIntakeYear] = useState<number>(2027)
+
+  // Section 2: Personal Details
+  const [passportName, setPassportName] = useState(profile?.full_name ?? '')
+  const [arabicName, setArabicName] = useState('')
+  const [dob, setDob] = useState('')
+  const [gender, setGender] = useState<'Male' | 'Female' | ''>('')
+  const [maritalStatus, setMaritalStatus] = useState<'Married' | 'Single' | ''>('')
+  const [nationality, setNationality] = useState('India')
+
+  // Section 3: Contact Information
+  const [mobile, setMobile] = useState(profile?.phone ?? '+91 ')
+  const [whatsapp, setWhatsapp] = useState('+91 ')
+  const [email, setEmail] = useState(profile?.email ?? '')
+  const [address, setAddress] = useState('')
+
+  // Section 4: DHIU Data & Employment Status
+  const [dhiuProgramme, setDhiuProgramme] = useState<'Hudawi' | 'Zahrawiyya'>('Hudawi')
+  const [completionYear, setCompletionYear] = useState('')
+  const [batch, setBatch] = useState('Batch 1')
+  const [currentlyWorking, setCurrentlyWorking] = useState<'Yes' | 'No'>('No')
+  const [workDetails, setWorkDetails] = useState('')
+
+  // Section 5: Passport Details
+  const [hasValidPassport, setHasValidPassport] = useState<'Yes' | 'No'>('Yes')
+  const [passportNumber, setPassportNumber] = useState('')
+  const [passportIssueDate, setPassportIssueDate] = useState('')
+  const [passportExpiryDate, setPassportExpiryDate] = useState('')
+  const [passportRemainsValid, setPassportRemainsValid] = useState<'Yes' | 'No'>('Yes')
+  const [readyBeforeOct31, setReadyBeforeOct31] = useState<'Yes' | 'No'>('Yes')
+
+  // Section 6: Documents
+  const [photoDoc, setPhotoDoc] = useState<UploadedDocInfo | null>(null)
+  const [arabicCvDoc, setArabicCvDoc] = useState<UploadedDocInfo | null>(null)
+  const [marklistDoc, setMarklistDoc] = useState<UploadedDocInfo | null>(null)
+
+  // Declaration
+  const [agreed, setAgreed] = useState(false)
+  const [declarationName, setDeclarationName] = useState('')
+  const [declarationDate, setDeclarationDate] = useState(
+    new Date().toISOString().slice(0, 10),
+  )
+  const [signature, setSignature] = useState('')
+
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [submittedRef, setSubmittedRef] = useState<string | null>(null)
+
+  function handleFileSelect(
+    file: File | null,
+    kind: 'photo' | 'arabic_cv' | 'marklist',
+  ) {
+    if (!file) return
+    setError('')
+    const maxBytes = kind === 'photo' ? 5 * 1024 * 1024 : 9 * 1024 * 1024
+    if (file.size > maxBytes) {
+      setError(
+        `${file.name} exceeds the maximum size limit (${kind === 'photo' ? '5 MB' : '9 MB'}).`,
+      )
+      return
+    }
+    if (kind === 'arabic_cv' && file.type !== 'application/pdf') {
+      setError('CV in Arabic must be uploaded in PDF format.')
+      return
+    }
+    const info: UploadedDocInfo = {
+      fileName: file.name,
+      fileSize: file.size,
+      mimeType: file.type,
+    }
+    if (kind === 'photo') setPhotoDoc(info)
+    else if (kind === 'arabic_cv') setArabicCvDoc(info)
+    else setMarklistDoc(info)
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    setError('')
+
+    if (!photoDoc || !arabicCvDoc || !marklistDoc) {
+      setError('Please upload all three required documents (Photograph, Arabic CV, and Academic Marklist).')
+      return
+    }
+    if (!agreed) {
+      setError('Please read and agree to the Applicant Declaration.')
+      return
+    }
+
+    setSubmitting(true)
+    const refNumber = `DHIU-M6-${intakeYear}-${Math.random()
+      .toString(36)
+      .substring(2, 6)
+      .toUpperCase()}`
+
+    const formData = {
+      intakeYear,
+      personal: { passportName, arabicName, dob, gender, maritalStatus, nationality },
+      contact: { mobile, whatsapp, email, address },
+      dhiuData: {
+        dhiuProgramme,
+        completionYear,
+        batch,
+        currentlyWorking,
+        workDetails: currentlyWorking === 'Yes' ? workDetails : '',
+      },
+      passport: {
+        hasValidPassport,
+        ...(hasValidPassport === 'Yes'
+          ? { passportNumber, passportIssueDate, passportExpiryDate, passportRemainsValid }
+          : { readyBeforeOct31 }),
+      },
+      documents: {
+        photo: photoDoc,
+        arabicCv: arabicCvDoc,
+        marklist: marklistDoc,
+        marklistLabel:
+          dhiuProgramme === 'Hudawi' ? 'DHIU PG Marklist' : 'Zahrawiyya Degree Marklist',
+      },
+      declaration: { agreed, declarationName, declarationDate, signature },
+    }
+
+    if (supabase) {
+      await supabase.from('training_programme_applications').insert({
+        reference_number: refNumber,
+        applicant_id: session?.user.id ?? null,
+        intake_year: intakeYear,
+        dhiu_programme: dhiuProgramme,
+        applicant_name: passportName,
+        applicant_email: email,
+        form_data: formData,
+        status: 'submitted',
+      })
+    }
+
+    setSubmittedRef(refNumber)
+    setSubmitting(false)
+  }
+
+  if (submittedRef) {
+    return (
+      <div className="mx-auto max-w-3xl rounded-3xl border border-emerald-200 bg-white p-8 shadow-sm">
+        <div className="flex items-center gap-3 text-emerald-700">
+          <CheckCircle2 className="h-8 w-8 shrink-0" />
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider">Application Submitted</p>
+            <h1 className="font-display text-2xl font-extrabold text-slate-900">
+              Reference: {submittedRef}
+            </h1>
+          </div>
+        </div>
+        <p className="mt-4 text-sm leading-relaxed text-slate-700">
+          Your application for the One-Year Training Programme at Mohammed VI Institute, Morocco,
+          has been submitted successfully. Please retain your application reference number. The
+          Office of Guidance and Extension Activities (OGEA) will communicate any further
+          instructions, verification requirements or selection updates through the contact details
+          provided in your application.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link
+            to="/hudawi/dora"
+            className="rounded-full bg-edu-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-edu-700"
+          >
+            Back to Programmes
+          </Link>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      {/* Header */}
+      <div className="rounded-3xl bg-edu-700 p-6 text-white shadow-sm sm:p-8">
+        <p className="text-xs font-bold uppercase tracking-wider text-edu-100">
+          Darul Huda Islamic University · Common Application
+        </p>
+        <h1 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">
+          One-Year Training Programme — Mohammed VI Institute, Morocco
+        </h1>
+        <p className="mt-2 text-sm text-edu-100">
+          For eligible DHIU Hudawi and Zahrawiyya graduates. Information submitted may be verified
+          by the Office of Guidance and Extension Activities (OGEA).
+        </p>
+      </div>
+
+      {/* Privacy Notice */}
+      <div className="flex items-start gap-3 rounded-2xl border border-edu-100 bg-edu-50/60 p-4 text-xs text-slate-700">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-edu-600" />
+        <p>
+          <strong>Privacy Notice:</strong> Personal details, passport information, and uploaded
+          documents are collected solely for administering the One-Year Training Programme at
+          Mohammed VI Institute, Morocco, and are accessible only to authorised OGEA/DHIU personnel.
+        </p>
+      </div>
+
+      {error && (
+        <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm font-medium text-red-800">
+          {error}
+        </p>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Section 1: Programme Information */}
+        <section className="space-y-4 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs">
+          <h2 className="font-display text-lg font-bold text-slate-900">
+            1. Programme Information
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-xs font-semibold text-slate-700">
+              Intake Year *
+              <select
+                value={intakeYear}
+                onChange={(e) => setIntakeYear(Number(e.target.value))}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
+              >
+                {INTAKE_YEARS.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="text-xs text-slate-500">
+            Complete all mandatory fields carefully. Enter names exactly as shown in your passport
+            and upload clear, readable copies of the requested documents.
+          </p>
+        </section>
+
+        {/* Section 2: Personal Details */}
+        <section className="space-y-4 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs">
+          <h2 className="font-display text-lg font-bold text-slate-900">2. Personal Details</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-xs font-semibold text-slate-700">
+              Name as in Passport *
+              <input
+                required
+                value={passportName}
+                onChange={(e) => setPassportName(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+              />
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">
+              Name in Arabic (as in Passport) *
+              <input
+                required
+                dir="rtl"
+                value={arabicName}
+                onChange={(e) => setArabicName(e.target.value)}
+                placeholder="الاسم كما في جواز السفر"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+              />
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">
+              Date of Birth *
+              <input
+                type="date"
+                required
+                value={dob}
+                onChange={(e) => setDob(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+              />
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">
+              Gender *
+              <select
+                required
+                value={gender}
+                onChange={(e) => setGender(e.target.value as 'Male' | 'Female')}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
+              >
+                <option value="">Select gender</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">
+              Marital Status *
+              <select
+                required
+                value={maritalStatus}
+                onChange={(e) => setMaritalStatus(e.target.value as 'Married' | 'Single')}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
+              >
+                <option value="">Select status</option>
+                <option value="Single">Single</option>
+                <option value="Married">Married</option>
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">
+              Nationality *
+              <input
+                required
+                value={nationality}
+                onChange={(e) => setNationality(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+              />
+            </label>
+          </div>
+        </section>
+
+        {/* Section 3: Contact Information */}
+        <section className="space-y-4 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs">
+          <h2 className="font-display text-lg font-bold text-slate-900">
+            3. Contact Information
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="block text-xs font-semibold text-slate-700">
+              Mobile Number (with country code) *
+              <input
+                type="tel"
+                required
+                value={mobile}
+                onChange={(e) => setMobile(e.target.value)}
+                placeholder="+91 9876543210"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+              />
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">
+              WhatsApp Number (with country code) *
+              <input
+                type="tel"
+                required
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value)}
+                placeholder="+91 9876543210"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+              />
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">
+              Email Address *
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+              />
+            </label>
+          </div>
+          <label className="block text-xs font-semibold text-slate-700">
+            Full Address (Father&apos;s Name, Place, Post Office, District &amp; PIN code) *
+            <textarea
+              required
+              rows={3}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="S/O / D/O ..., House Name, Place, PO, District, PIN Code"
+              className="mt-1.5 w-full rounded-xl border border-slate-200 p-3 text-sm font-normal"
+            />
+          </label>
+        </section>
+
+        {/* Section 4: DHIU Data & Employment Status */}
+        <section className="space-y-4 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs">
+          <h2 className="font-display text-lg font-bold text-slate-900">
+            4. DHIU Data &amp; Employment Status
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="block text-xs font-semibold text-slate-700">
+              DHIU Programme *
+              <select
+                value={dhiuProgramme}
+                onChange={(e) => setDhiuProgramme(e.target.value as 'Hudawi' | 'Zahrawiyya')}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
+              >
+                <option value="Hudawi">Hudawi</option>
+                <option value="Zahrawiyya">Zahrawiyya</option>
+              </select>
+            </label>
+
+            <label className="block text-xs font-semibold text-slate-700">
+              {dhiuProgramme === 'Hudawi'
+                ? 'Year of Postgraduate Degree Completion (DHIU) *'
+                : 'Year of Degree Completion (Zahrawiyya) *'}
+              <input
+                type="number"
+                required
+                min={1990}
+                max={2035}
+                value={completionYear}
+                onChange={(e) => setCompletionYear(e.target.value)}
+                placeholder="e.g. 2026"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+              />
+            </label>
+
+            <label className="block text-xs font-semibold text-slate-700">
+              {dhiuProgramme === 'Hudawi' ? 'DHIU Batch *' : 'Zahrawiyya Batch *'}
+              <select
+                value={batch}
+                onChange={(e) => setBatch(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
+              >
+                {BATCH_OPTIONS.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-xs font-semibold text-slate-700">
+              Are you currently working? *
+              <select
+                value={currentlyWorking}
+                onChange={(e) => setCurrentlyWorking(e.target.value as 'Yes' | 'No')}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
+              >
+                <option value="No">No</option>
+                <option value="Yes">Yes</option>
+              </select>
+            </label>
+
+            {currentlyWorking === 'Yes' && (
+              <label className="block text-xs font-semibold text-slate-700">
+                Organisation and Designation *
+                <input
+                  required
+                  value={workDetails}
+                  onChange={(e) => setWorkDetails(e.target.value)}
+                  placeholder="Organisation name & your designation"
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+                />
+              </label>
+            )}
+          </div>
+        </section>
+
+        {/* Section 5: Passport Details */}
+        <section className="space-y-4 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs">
+          <h2 className="font-display text-lg font-bold text-slate-900">5. Passport Details</h2>
+          <label className="block max-w-xs text-xs font-semibold text-slate-700">
+            Do you currently have a valid passport? *
+            <select
+              value={hasValidPassport}
+              onChange={(e) => setHasValidPassport(e.target.value as 'Yes' | 'No')}
+              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
+            >
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+            </select>
+          </label>
+
+          {hasValidPassport === 'Yes' ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                Passport Number *
+                <input
+                  required
+                  value={passportNumber}
+                  onChange={(e) => setPassportNumber(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-slate-700">
+                Date of Issue *
+                <input
+                  type="date"
+                  required
+                  value={passportIssueDate}
+                  onChange={(e) => setPassportIssueDate(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-slate-700">
+                Date of Expiry *
+                <input
+                  type="date"
+                  required
+                  value={passportExpiryDate}
+                  onChange={(e) => setPassportExpiryDate(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-slate-700">
+                Will it remain valid for the required period of the programme &amp; travel? *
+                <select
+                  value={passportRemainsValid}
+                  onChange={(e) => setPassportRemainsValid(e.target.value as 'Yes' | 'No')}
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
+                >
+                  <option value="Yes">Yes</option>
+                  <option value="No">No</option>
+                </select>
+              </label>
+            </div>
+          ) : (
+            <label className="block max-w-md text-xs font-semibold text-slate-700">
+              Are you ready to obtain a new passport immediately before October 31, {intakeYear}? *
+              <select
+                value={readyBeforeOct31}
+                onChange={(e) => setReadyBeforeOct31(e.target.value as 'Yes' | 'No')}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
+              >
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+              </select>
+            </label>
+          )}
+        </section>
+
+        {/* Section 6: Documents to be Uploaded */}
+        <section className="space-y-4 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs">
+          <h2 className="font-display text-lg font-bold text-slate-900">
+            6. Documents to be Uploaded
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {/* Photograph */}
+            <div className="rounded-2xl border border-slate-200 p-4">
+              <p className="text-xs font-bold text-slate-900">1. Photograph *</p>
+              <p className="mt-1 text-[11px] text-slate-500">JPG/PNG, max 5 MB.</p>
+              <label className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100">
+                <Upload className="h-3.5 w-3.5" />
+                {photoDoc ? 'Replace Photo' : 'Upload Photo'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  className="hidden"
+                  onChange={(e) => handleFileSelect(e.target.files?.[0] ?? null, 'photo')}
+                />
+              </label>
+              {photoDoc && (
+                <p className="mt-2 truncate text-[11px] font-medium text-emerald-700">
+                  ✓ {photoDoc.fileName}
+                </p>
+              )}
+            </div>
+
+            {/* Arabic CV */}
+            <div className="rounded-2xl border border-slate-200 p-4">
+              <p className="text-xs font-bold text-slate-900">2. CV in Arabic *</p>
+              <p className="mt-1 text-[11px] text-slate-500">PDF format only, max 9 MB.</p>
+              <label className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100">
+                <FileText className="h-3.5 w-3.5" />
+                {arabicCvDoc ? 'Replace PDF' : 'Upload Arabic CV'}
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  className="hidden"
+                  onChange={(e) => handleFileSelect(e.target.files?.[0] ?? null, 'arabic_cv')}
+                />
+              </label>
+              {arabicCvDoc && (
+                <p className="mt-2 truncate text-[11px] font-medium text-emerald-700">
+                  ✓ {arabicCvDoc.fileName}
+                </p>
+              )}
+            </div>
+
+            {/* Academic Marklist */}
+            <div className="rounded-2xl border border-slate-200 p-4">
+              <p className="text-xs font-bold text-slate-900">
+                3. {dhiuProgramme === 'Hudawi' ? 'DHIU PG Marklist *' : 'Zahrawiyya Degree Marklist *'}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-500">PDF/Image, max 9 MB.</p>
+              <label className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100">
+                <Upload className="h-3.5 w-3.5" />
+                {marklistDoc ? 'Replace Marklist' : 'Upload Marklist'}
+                <input
+                  type="file"
+                  accept="application/pdf,image/png,image/jpeg"
+                  className="hidden"
+                  onChange={(e) => handleFileSelect(e.target.files?.[0] ?? null, 'marklist')}
+                />
+              </label>
+              {marklistDoc && (
+                <p className="mt-2 truncate text-[11px] font-medium text-emerald-700">
+                  ✓ {marklistDoc.fileName}
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Applicant Declaration */}
+        <section className="space-y-4 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs">
+          <h2 className="font-display text-lg font-bold text-slate-900">
+            Applicant Declaration
+          </h2>
+          <label className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-700">
+            <input
+              type="checkbox"
+              checked={agreed}
+              onChange={(e) => setAgreed(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-edu-600"
+            />
+            <span>
+              I declare that the information provided in this application is true and complete to
+              the best of my knowledge. I understand that the information and documents submitted
+              may be verified by DHIU/OGEA and that submission of this application does not
+              automatically guarantee selection for the One-Year Training Programme at Mohammed VI
+              Institute, Morocco.
+            </span>
+          </label>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="block text-xs font-semibold text-slate-700">
+              Applicant&apos;s Name *
+              <input
+                required
+                value={declarationName}
+                onChange={(e) => setDeclarationName(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+              />
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">
+              Date *
+              <input
+                type="date"
+                required
+                value={declarationDate}
+                onChange={(e) => setDeclarationDate(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+              />
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">
+              Signature (Full Name)
+              <input
+                value={signature}
+                onChange={(e) => setSignature(e.target.value)}
+                placeholder="Type full name as signature"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+              />
+            </label>
+          </div>
+          <div className="pt-2">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-full bg-edu-600 px-6 py-3 text-xs font-semibold text-white shadow-sm hover:bg-edu-700 disabled:opacity-50"
+            >
+              {submitting ? 'Submitting Application…' : 'Submit Common Application'}
+            </button>
+          </div>
+        </section>
+      </form>
+    </div>
+  )
+}

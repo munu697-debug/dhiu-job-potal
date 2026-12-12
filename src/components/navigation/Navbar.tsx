@@ -6,8 +6,8 @@ import { useAuth } from '../../features/auth/AuthContext'
 const NAV_ITEMS = [
   { label: 'Find Jobs', to: '/jobs' },
   { label: 'Academic Exchange', to: '/academic-exchange' },
-  { label: 'DORA Programme', to: '/dora' },
-  { label: 'Internships', to: '/internships' },
+  { label: 'IDSP', to: '/dora' },
+  { label: 'Programmes', to: '/programmes' },
   { label: 'Institutions', to: '/institutions' },
 ]
 

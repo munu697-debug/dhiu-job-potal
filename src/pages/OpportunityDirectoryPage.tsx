@@ -391,6 +391,28 @@ export function OpportunityDirectoryPage({
           </div>
         </div>
 
+        {opportunityType === 'dora' && title !== 'IDSP' && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-edu-200 bg-white p-6 shadow-xs">
+            <div>
+              <span className="rounded-full bg-edu-600 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
+                Training Programme
+              </span>
+              <h2 className="mt-2 font-display text-lg font-bold text-slate-900">
+                One-Year Training Programme — Mohammed VI Institute, Morocco
+              </h2>
+              <p className="mt-1 text-xs text-slate-600">
+                Common Application for eligible DHIU Hudawi and Zahrawiyya graduates (managed by OGEA).
+              </p>
+            </div>
+            <Link
+              to="/training-programme/apply"
+              className="rounded-full bg-edu-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-edu-700"
+            >
+              Apply Now (Common Application)
+            </Link>
+          </div>
+        )}
+
         <div className="mt-8 grid gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm md:grid-cols-12">
           <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 px-3 py-2.5 md:col-span-5">
             <Search className="h-4 w-4 shrink-0 text-slate-400" />

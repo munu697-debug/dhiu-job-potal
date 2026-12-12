@@ -183,16 +183,26 @@ export function MyApplicationsPage() {
                     </p>
                   </div>
 
-                  {canWithdraw && (
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={() => void withdraw(app.id)}
-                      className="rounded-full border border-red-200 px-4 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
-                    >
-                      Withdraw
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(app.status === 'rejected' || app.status === 'withdrawn') && opp && (
+                      <Link
+                        to={`/opportunities/${opp.slug}`}
+                        className="rounded-full bg-edu-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-edu-700"
+                      >
+                        Reapply
+                      </Link>
+                    )}
+                    {canWithdraw && (
+                      <button
+                        type="button"
+                        disabled={busyId !== null}
+                        onClick={() => void withdraw(app.id)}
+                        className="rounded-full border border-red-200 px-4 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        Withdraw
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-500">
@@ -207,6 +217,41 @@ export function MyApplicationsPage() {
                     </span>
                   )}
                 </div>
+
+                {app.status === 'rejected' && (
+                  <div className="mt-4 rounded-2xl border border-red-100 bg-red-50/70 p-3.5 text-xs text-red-900">
+                    <p className="font-bold">Application Rejected</p>
+                    <p className="mt-0.5 text-red-800">
+                      Reason:{' '}
+                      {sortedEvents.find((ev) => ev.new_status === 'rejected')?.notes ||
+                        'No reason provided by the institution.'}
+                    </p>
+                  </div>
+                )}
+
+                {app.status === 'accepted' && (
+                  <div className="mt-4 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-3.5 text-xs text-emerald-900">
+                    <p className="font-bold">Application Accepted</p>
+                    {sortedEvents.find((ev) => ev.new_status === 'accepted')?.notes && (
+                      <p className="mt-0.5 text-emerald-800">
+                        {sortedEvents.find((ev) => ev.new_status === 'accepted')?.notes}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {(app.status === 'shortlisted' || app.status === 'interview') && (
+                  <div className="mt-4 rounded-2xl border border-indigo-100 bg-indigo-50/70 p-3.5 text-xs text-indigo-900">
+                    <p className="font-bold capitalize">
+                      {app.status === 'interview' ? 'Interview Scheduled' : 'Shortlisted'}
+                    </p>
+                    {sortedEvents.find((ev) => ev.new_status === app.status)?.notes && (
+                      <p className="mt-0.5 text-indigo-800">
+                        {sortedEvents.find((ev) => ev.new_status === app.status)?.notes}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {sortedEvents.length > 0 && (
                   <div className="mt-4 border-t border-slate-100 pt-3">

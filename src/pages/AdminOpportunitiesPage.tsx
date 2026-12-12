@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Briefcase, CheckCircle2, Clock, XCircle } from 'lucide-react'
+import { Briefcase, CheckCircle2, Clock, Plus, XCircle } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import { OPPORTUNITY_TYPE_LABELS } from '../lib/permissions/eligibility'
 import type { OpportunityStatus, OpportunityType } from '../types/opportunity'
@@ -28,10 +28,13 @@ const TABS: (OpportunityStatus | 'all')[] = [
 
 export function AdminOpportunitiesPage() {
   const [items, setItems] = useState<AdminOpportunityRow[]>([])
+  const [approvedInsts, setApprovedInsts] = useState<{ id: string; name: string }[]>([])
   const [filter, setFilter] = useState<OpportunityStatus | 'all'>('pending_review')
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [showAdd, setShowAdd] = useState(false)
+  const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
@@ -39,15 +42,23 @@ export function AdminOpportunitiesPage() {
     if (!supabase) return
     setLoading(true)
     setError('')
-    const { data, error: fetchError } = await supabase
-      .from('opportunities')
-      .select(
-        'id,title,opportunity_type,location,work_mode,description,status,review_notes,created_at,institutions(name)',
-      )
-      .order('created_at', { ascending: false })
+    const [oppRes, instRes] = await Promise.all([
+      supabase
+        .from('opportunities')
+        .select(
+          'id,title,opportunity_type,location,work_mode,description,status,review_notes,created_at,institutions(name)',
+        )
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('institutions')
+        .select('id,name')
+        .eq('verification_status', 'approved')
+        .order('name', { ascending: true }),
+    ])
 
-    if (fetchError) setError(fetchError.message)
-    else setItems((data ?? []) as unknown as AdminOpportunityRow[])
+    if (oppRes.error) setError(oppRes.error.message)
+    else setItems((oppRes.data ?? []) as unknown as AdminOpportunityRow[])
+    setApprovedInsts((instRes.data ?? []) as { id: string; name: string }[])
     setLoading(false)
   }, [])
 
@@ -81,25 +92,121 @@ export function AdminOpportunitiesPage() {
     setBusyId(null)
   }
 
+  async function handleCreateOpportunity(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!supabase) return
+    const form = new FormData(e.currentTarget)
+    const deadlineVal = String(form.get('deadline') ?? '').trim()
+    const reqs = String(form.get('requirements') ?? '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+
+    setCreating(true)
+    setError('')
+    setMessage('')
+
+    const { error: rpcError } = await supabase.rpc('admin_create_opportunity', {
+      p_institution_id: String(form.get('institution_id') ?? ''),
+      p_opportunity_type: String(form.get('opportunity_type') ?? 'job'),
+      p_category: String(form.get('category') ?? 'General'),
+      p_title: String(form.get('title') ?? '').trim(),
+      p_description: String(form.get('description') ?? '').trim(),
+      p_location: String(form.get('location') ?? '').trim(),
+      p_work_mode: String(form.get('work_mode') ?? 'On-site'),
+      p_compensation: String(form.get('compensation') ?? '').trim() || null,
+      p_requirements: reqs,
+      p_deadline: deadlineVal ? new Date(`${deadlineVal}T23:59:59Z`).toISOString() : null,
+    })
+
+    if (rpcError) {
+      setError(rpcError.message)
+    } else {
+      setMessage('Opportunity created and published.')
+      setShowAdd(false)
+      e.currentTarget.reset()
+      await reload()
+    }
+    setCreating(false)
+  }
+
   const visible =
     filter === 'all' ? items : items.filter((item) => item.status === filter)
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div>
-        <Link
-          to="/secure-admin/dashboard"
-          className="text-xs font-semibold text-edu-600 hover:underline"
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <Link
+            to="/secure-admin/dashboard"
+            className="text-xs font-semibold text-edu-600 hover:underline"
+          >
+            ← Back to Admin Dashboard
+          </Link>
+          <h1 className="mt-3 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
+            Opportunity Approval &amp; Moderation
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Review submitted opportunities or directly publish Jobs, Academic Exchange, DORA, and Internships.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowAdd((prev) => !prev)}
+          className="inline-flex items-center gap-1.5 rounded-full bg-edu-600 px-4 py-2 text-xs font-semibold text-white hover:bg-edu-700"
         >
-          ← Back to Admin Dashboard
-        </Link>
-        <h1 className="mt-3 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
-          Opportunity Approval &amp; Moderation
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Review submitted opportunities before publication. Every decision is recorded in audit logs.
-        </p>
+          <Plus className="h-3.5 w-3.5" />
+          Add Opportunity
+        </button>
       </div>
+
+      {showAdd && (
+        <form
+          onSubmit={handleCreateOpportunity}
+          className="space-y-4 rounded-3xl border border-edu-100 bg-white p-6 shadow-xs"
+        >
+          <h2 className="font-display text-base font-bold text-slate-900">
+            Add &amp; Publish Opportunity
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <select name="institution_id" required className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm">
+              <option value="">Select Approved Institution *</option>
+              {approvedInsts.map((inst) => (
+                <option key={inst.id} value={inst.id}>
+                  {inst.name}
+                </option>
+              ))}
+            </select>
+            <select name="opportunity_type" required className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm">
+              <option value="job">Job (Employment)</option>
+              <option value="exchange">Academic Exchange Programme</option>
+              <option value="dora">Training Programme</option>
+              <option value="exchange">IDSP</option>
+            </select>
+            <input name="title" required minLength={3} placeholder="Opportunity Title *" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+            <input name="category" required defaultValue="General" placeholder="Category (e.g. Islamic Education)" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+            <input name="location" required placeholder="Location *" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+            <select name="work_mode" className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm">
+              <option value="On-site">On-site</option>
+              <option value="Hybrid">Hybrid</option>
+              <option value="Residential">Residential</option>
+            </select>
+            <input name="compensation" placeholder="Compensation / Stipend (optional)" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+            <input name="deadline" type="date" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+          </div>
+          <textarea name="description" required minLength={10} rows={3} placeholder="Description *" className="w-full rounded-xl border border-slate-200 p-3 text-sm" />
+          <textarea name="requirements" rows={2} placeholder="Requirements (one per line, optional)" className="w-full rounded-xl border border-slate-200 p-3 text-sm" />
+          <div className="flex gap-2">
+            <button type="submit" disabled={creating} className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50">
+              {creating ? 'Publishing…' : 'Create & Publish'}
+            </button>
+            <button type="button" onClick={() => setShowAdd(false)} className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {TABS.map((tab) => {

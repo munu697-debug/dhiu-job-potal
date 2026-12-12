@@ -30,6 +30,8 @@ import { InstitutionOpportunityFormPage } from '../../pages/InstitutionOpportuni
 import { InstitutionApplicationsPage } from '../../pages/InstitutionApplicationsPage'
 import { MyApplicationsPage } from '../../pages/MyApplicationsPage'
 import { DocumentsPage } from '../../pages/DocumentsPage'
+import { HudawiProfileStudioPage } from '../../pages/HudawiProfileStudioPage'
+import { TrainingProgrammeApplicationPage } from '../../pages/TrainingProgrammeApplicationPage'
 import { NotificationsPage } from '../../pages/NotificationsPage'
 import { DashboardLayout } from '../../components/dashboard/DashboardLayout'
 
@@ -80,12 +82,26 @@ export function AppRouter() {
             }
           />
           <Route
+            path="/training-programme/apply"
+            element={<TrainingProgrammeApplicationPage />}
+          />
+          <Route
+            path="/programmes"
+            element={
+              <OpportunityDirectoryPage
+                opportunityType="dora"
+                title="Programmes"
+                subtitle="Training programmes and placements for verified Hudawi and Zahrawiyya graduates."
+              />
+            }
+          />
+          <Route
             path="/dora"
             element={
               <OpportunityDirectoryPage
                 opportunityType="dora"
-                title="DORA Programmes"
-                subtitle="Dawa, Outreach & Research Advancement placements for verified Hudawis and PG students."
+                title="IDSP"
+                subtitle="Intra-Departmental Student Programmes for Degree students."
               />
             }
           />
@@ -116,7 +132,7 @@ export function AppRouter() {
         <Route element={<DashboardLayout />}>
           <Route element={<ProtectedRoute allowed={['hudawi']} />}><Route path="/hudawi/dashboard" element={<AccountPage title="Hudawi dashboard" />} /></Route>
           <Route element={<ProtectedRoute allowed={['hudawi']} />}><Route path="/hudawi/profile" element={<VerificationProfilePage />} /></Route>
-          <Route element={<ProtectedRoute allowed={['hudawi']} />}><Route path="/hudawi/cv" element={<DocumentsPage title="CV & Documents" subtitle="Upload and manage your private CV for job and DORA applications." defaultType="cv" />} /></Route>
+          <Route element={<ProtectedRoute allowed={['hudawi']} />}><Route path="/hudawi/cv" element={<HudawiProfileStudioPage />} /></Route>
           <Route element={<ProtectedRoute allowed={['hudawi']} />}><Route path="/hudawi/jobs" element={<OpportunityDirectoryPage inDashboard opportunityType="job" title="Find Jobs" subtitle="Employment opportunities for verified Hudawi graduates." />} /></Route>
           <Route element={<ProtectedRoute allowed={['hudawi']} />}><Route path="/hudawi/dora" element={<OpportunityDirectoryPage inDashboard opportunityType="dora" title="DORA Programmes" subtitle="Dawa, Outreach & Research Advancement programmes for verified Hudawis." />} /></Route>
           <Route element={<ProtectedRoute allowed={['hudawi']} />}><Route path="/hudawi/applications" element={<MyApplicationsPage />} /></Route>

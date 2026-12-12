@@ -35,10 +35,10 @@ const ROLE_NAV: Record<AccountRole, NavItem[]> = {
   hudawi: [
     { label: 'Dashboard', to: '/hudawi/dashboard', icon: Home },
     { label: 'Verification', to: '/hudawi/profile', icon: UserCheck },
-    { label: 'CV & Documents', to: '/hudawi/cv', icon: FileCheck2 },
+    { label: 'Profile Studio', to: '/hudawi/cv', icon: FileCheck2 },
     { label: 'Applications', to: '/hudawi/applications', icon: FileText },
     { label: 'Find Jobs', to: '/hudawi/jobs', icon: Briefcase },
-    { label: 'DORA Programme', to: '/hudawi/dora', icon: Compass },
+    { label: 'Programmes', to: '/hudawi/dora', icon: Compass },
     { label: 'Notifications', to: '/hudawi/notifications', icon: Bell },
   ],
   degree_student: [
@@ -46,6 +46,7 @@ const ROLE_NAV: Record<AccountRole, NavItem[]> = {
     { label: 'Verification', to: '/student/profile', icon: UserCheck },
     { label: 'Documents', to: '/student/documents', icon: FileCheck2 },
     { label: 'Applications', to: '/student/applications', icon: FileText },
+    { label: 'IDSP', to: '/dora', icon: Compass },
     { label: 'Academic Exchange', to: '/student/exchange', icon: Globe2 },
     { label: 'Notifications', to: '/student/notifications', icon: Bell },
   ],
@@ -54,9 +55,7 @@ const ROLE_NAV: Record<AccountRole, NavItem[]> = {
     { label: 'Verification', to: '/pg/profile', icon: UserCheck },
     { label: 'CV & Documents', to: '/pg/documents', icon: FileCheck2 },
     { label: 'Applications', to: '/pg/applications', icon: FileText },
-    { label: 'DORA Programme', to: '/pg/dora', icon: Compass },
     { label: 'Academic Exchange', to: '/pg/exchange', icon: Globe2 },
-    { label: 'Internships', to: '/pg/internships', icon: GraduationCap },
     { label: 'Notifications', to: '/pg/notifications', icon: Bell },
   ],
   institution: [
@@ -165,8 +164,9 @@ export function DashboardLayout() {
 
         {/* Navigation Links with Signature Right-Edge White Pill Cutout */}
         <nav className="mt-2 space-y-1.5 pl-4" aria-label="Dashboard navigation">
-          {navItems.map((item) => {
+          {navItems.map((item, index) => {
             const Icon = item.icon
+            const isSecondItem = index === 1
             return (
               <NavLink
                 key={item.to}
@@ -174,9 +174,11 @@ export function DashboardLayout() {
                 onClick={() => setSidebarOpen(false)}
                 className={({ isActive }) =>
                   `flex items-center gap-3.5 rounded-l-full px-5 py-3.5 text-sm font-semibold transition-all ${
-                    isActive
+                    isSecondItem
                       ? 'sidebar-active-pill'
-                      : 'text-white/80 hover:bg-white/10 hover:text-white'
+                      : isActive
+                        ? 'bg-white/15 text-white'
+                        : 'text-white/80 hover:bg-white/10 hover:text-white'
                   }`
                 }
               >

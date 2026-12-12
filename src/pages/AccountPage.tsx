@@ -1,11 +1,16 @@
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
-import { ArrowRight, Briefcase, CheckCircle2, Clock, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Briefcase, CheckCircle2, Clock, ShieldCheck, Sparkles } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthContext'
 import { dashboardPath } from '../features/auth/types'
 import { supabase } from '../lib/supabase/client'
 import { fetchPublishedOpportunities } from '../services/opportunities/opportunityService'
 import { OPPORTUNITY_TYPE_LABELS } from '../lib/permissions/eligibility'
+import {
+  getUnifiedCvStorageKey,
+  isUnifiedCvComplete,
+} from '../lib/utils/unifiedCvPdf'
+import type { UnifiedCvProfile } from '../types/unifiedCv'
 import type { Opportunity } from '../types/opportunity'
 
 export function AccountRedirect() {
@@ -21,6 +26,15 @@ export function AccountPage({ title }: { title: string }) {
   const [verification, setVerification] = useState<string | null>(null)
   const [eligibleOpportunities, setEligibleOpportunities] = useState<Opportunity[]>([])
   const navigate = useNavigate()
+  const cvComplete = (() => {
+    if (role !== 'hudawi' || !profile?.id) return true
+    try {
+      const raw = localStorage.getItem(getUnifiedCvStorageKey(profile.id))
+      return isUnifiedCvComplete(raw ? (JSON.parse(raw) as UnifiedCvProfile) : null)
+    } catch {
+      return false
+    }
+  })()
   const verificationPath =
     role === 'hudawi'
       ? '/hudawi/profile'
@@ -82,6 +96,31 @@ export function AccountPage({ title }: { title: string }) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
+      {role === 'hudawi' && !cvComplete && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-edu-200 bg-gradient-to-r from-edu-50 via-white to-sky-50 p-5 shadow-xs">
+          <div className="flex items-start gap-3.5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-edu-600 text-white shadow-sm">
+              <Sparkles className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="font-display text-sm font-bold text-slate-900 sm:text-base">
+                Complete Your Unified CV Profile
+              </p>
+              <p className="mt-0.5 text-xs text-slate-600">
+                Fill out the 9-section DHIU Unified CV questionnaire in Profile Studio to generate your standardised A4 CV.
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/hudawi/cv"
+            className="inline-flex items-center gap-1.5 rounded-full bg-edu-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-edu-700"
+          >
+            Open Profile Studio
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      )}
+
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="rounded-3xl border border-slate-100 bg-white p-6 shadow-xs lg:col-span-8">
           <div className="flex flex-wrap items-start justify-between gap-4">
