@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Briefcase,
+  CheckCircle2,
   Filter,
   LayoutGrid,
   List,
@@ -10,6 +11,9 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react'
+import { useAuth } from '../features/auth/AuthContext'
+import { supabase } from '../lib/supabase/client'
+import { listMyDocuments, type UserDocument } from '../services/documents/documentService'
 import { fetchPublishedOpportunities } from '../services/opportunities/opportunityService'
 import { OpportunityCard } from '../components/opportunities/OpportunityCard'
 import {
@@ -39,7 +43,46 @@ export function OpportunityDirectoryPage({
   subtitle,
   inDashboard = false,
 }: OpportunityDirectoryPageProps) {
+  const { session, role } = useAuth()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const [selectedOpp, setSelectedOpp] = useState<Opportunity | null>(null)
+  const [myDocs, setMyDocs] = useState<UserDocument[]>([])
+  const [selectedDocId, setSelectedDocId] = useState('')
+  const [coverLetter, setCoverLetter] = useState('')
+  const [applying, setApplying] = useState(false)
+  const [applyError, setApplyError] = useState('')
+  const [applySuccess, setApplySuccess] = useState('')
+
+  useEffect(() => {
+    if (!inDashboard || !session?.user.id) return
+    void listMyDocuments().then((docs) => {
+      setMyDocs(docs)
+      const firstCv = docs.find((d) => d.document_type === 'cv') ?? docs[0]
+      if (firstCv) setSelectedDocId(firstCv.id)
+    })
+  }, [inDashboard, session?.user.id])
+
+  async function handleModalApply(e: FormEvent) {
+    e.preventDefault()
+    if (!supabase || !selectedOpp) return
+    setApplying(true)
+    setApplyError('')
+    setApplySuccess('')
+    const { error: rpcError } = await supabase.rpc('submit_application', {
+      p_opportunity_id: selectedOpp.id,
+      p_cover_letter: coverLetter.trim() || null,
+      p_document_ids: selectedDocId ? [selectedDocId] : [],
+    })
+    if (rpcError) {
+      setApplyError(rpcError.message)
+    } else {
+      setApplySuccess('Application submitted successfully! You can track it in Applications.')
+      setCoverLetter('')
+      void supabase.functions.invoke('send-notifications').catch(() => {})
+    }
+    setApplying(false)
+  }
   const [query, setQuery] = useState(searchParams.get('q') ?? '')
   const [institutionType, setInstitutionType] = useState<InstitutionType | 'all'>('all')
   const [locationFilter, setLocationFilter] = useState('all')
@@ -315,10 +358,15 @@ export function OpportunityDirectoryPage({
             }
           >
             {filtered.map((item, idx) => (
-              <Link
+              <button
                 key={item.id}
-                to={`/opportunities/${item.slug}`}
-                className="flex flex-col justify-between rounded-3xl border border-slate-100 bg-white p-5 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-edu-200 hover:shadow-md"
+                type="button"
+                onClick={() => {
+                  setSelectedOpp(item)
+                  setApplyError('')
+                  setApplySuccess('')
+                }}
+                className="flex flex-col justify-between rounded-3xl border border-slate-100 bg-white p-5 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-edu-200 hover:shadow-md"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
@@ -355,8 +403,137 @@ export function OpportunityDirectoryPage({
                     {item.location}
                   </span>
                 </div>
-              </Link>
+              </button>
             ))}
+          </div>
+        )}
+
+        {/* In-Dashboard Opportunity Detail & Apply Modal */}
+        {selectedOpp && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+            <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
+              <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+                <div>
+                  <p className="text-xs font-semibold text-edu-600">
+                    {selectedOpp.institutionName} · {selectedOpp.location}
+                  </p>
+                  <h2 className="mt-1 font-display text-xl font-extrabold text-slate-900">
+                    {selectedOpp.title}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedOpp(null)}
+                  className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-4 text-sm text-slate-700">
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className="rounded-full bg-edu-50 px-3 py-1 font-semibold text-edu-700">
+                    {selectedOpp.workMode}
+                  </span>
+                  <span className="rounded-full bg-slate-100 px-3 py-1 font-semibold text-slate-700">
+                    {selectedOpp.compensationOrStipend}
+                  </span>
+                  {selectedOpp.deadline && (
+                    <span className="rounded-full bg-amber-50 px-3 py-1 font-semibold text-amber-800">
+                      Deadline: {new Date(selectedOpp.deadline).toLocaleDateString()}
+                    </span>
+                  )}
+                </div>
+
+                <p className="whitespace-pre-line text-xs leading-relaxed text-slate-600">
+                  {selectedOpp.summary}
+                </p>
+
+                {selectedOpp.requirements.length > 0 && (
+                  <div>
+                    <p className="text-xs font-bold text-slate-900">Requirements</p>
+                    <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-slate-600">
+                      {selectedOpp.requirements.map((req) => (
+                        <li key={req}>{req}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {selectedOpp.slug === 'mohammed-vi-institute-one-year-training-programme' ? (
+                  <div className="rounded-2xl border border-edu-100 bg-edu-50/60 p-4">
+                    <p className="text-xs text-slate-700">
+                      This programme uses the official 6-section OGEA Common Application Form.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedOpp(null)
+                        navigate('/training-programme/apply')
+                      }}
+                      className="mt-3 rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700"
+                    >
+                      Open Common Application Form
+                    </button>
+                  </div>
+                ) : applySuccess ? (
+                  <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 p-4 text-xs font-semibold text-emerald-800">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span>{applySuccess}</span>
+                  </div>
+                ) : (
+                  <form onSubmit={handleModalApply} className="space-y-3 border-t border-slate-100 pt-4">
+                    <h3 className="font-display text-sm font-bold text-slate-900">
+                      Submit Application
+                    </h3>
+                    {myDocs.length > 0 && (
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Attach Saved CV / Document
+                        <select
+                          value={selectedDocId}
+                          onChange={(e) => setSelectedDocId(e.target.value)}
+                          className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal"
+                        >
+                          <option value="">No document attached</option>
+                          {myDocs.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.original_filename} ({d.document_type.toUpperCase()})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Cover Letter / Statement (optional)
+                      <textarea
+                        rows={3}
+                        value={coverLetter}
+                        onChange={(e) => setCoverLetter(e.target.value)}
+                        placeholder="Briefly explain your suitability for this opportunity..."
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 p-3 text-xs font-normal focus:border-edu-600 focus:outline-none"
+                      />
+                    </label>
+                    {applyError && (
+                      <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs font-medium text-red-800">
+                        {applyError}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <span className="text-[11px] text-slate-500">
+                        Applying as: <strong className="capitalize">{role?.replace('_', ' ')}</strong>
+                      </span>
+                      <button
+                        type="submit"
+                        disabled={applying}
+                        className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
+                      >
+                        {applying ? 'Submitting…' : 'Submit Application'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </div>
           </div>
         )}
       </div>

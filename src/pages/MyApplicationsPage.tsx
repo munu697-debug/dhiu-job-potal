@@ -31,39 +31,74 @@ interface ApplicantApplication {
   application_events: ApplicationEvent[]
 }
 
+interface TrainingApplication {
+  id: string
+  reference_number: string
+  intake_year: number
+  dhiu_programme: string
+  status: string
+  internal_notes: string | null
+  created_at: string
+}
+
 const STATUS_BADGE: Record<string, string> = {
   submitted: 'bg-edu-50 text-edu-700',
   under_review: 'bg-amber-50 text-amber-800',
+  clarification_required: 'bg-amber-50 text-amber-800',
   shortlisted: 'bg-sky-50 text-sky-700',
   interview: 'bg-indigo-50 text-indigo-700',
+  selected: 'bg-emerald-50 text-emerald-700',
   accepted: 'bg-emerald-50 text-emerald-700',
+  waitlisted: 'bg-slate-100 text-slate-700',
+  not_selected: 'bg-red-50 text-red-700',
   rejected: 'bg-red-50 text-red-700',
   withdrawn: 'bg-slate-100 text-slate-600',
 }
 
 export function MyApplicationsPage() {
-  const { session } = useAuth()
+  const { session, role } = useAuth()
   const userId = session?.user.id
   const [items, setItems] = useState<ApplicantApplication[]>([])
+  const [trainingItems, setTrainingItems] = useState<TrainingApplication[]>([])
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
+  const browsePath =
+    role === 'hudawi'
+      ? '/hudawi/jobs'
+      : role === 'degree_student'
+        ? '/student/exchange'
+        : role === 'pg_student'
+          ? '/pg/exchange'
+          : '/jobs'
+
   const reload = useCallback(async () => {
     if (!supabase || !userId) return
     setLoading(true)
     setError('')
-    const { data, error: fetchError } = await supabase
-      .from('applications')
-      .select(
-        'id,status,cover_letter,interview_at,submitted_at,opportunities(id,title,slug,opportunity_type,location,institutions(name)),application_events(id,previous_status,new_status,notes,created_at)',
-      )
-      .eq('applicant_id', userId)
-      .order('submitted_at', { ascending: false })
+    const [appRes, trainingRes] = await Promise.all([
+      supabase
+        .from('applications')
+        .select(
+          'id,status,cover_letter,interview_at,submitted_at,opportunities(id,title,slug,opportunity_type,location,institutions(name)),application_events(id,previous_status,new_status,notes,created_at)',
+        )
+        .eq('applicant_id', userId)
+        .order('submitted_at', { ascending: false }),
+      supabase
+        .from('training_programme_applications')
+        .select('id,reference_number,intake_year,dhiu_programme,status,internal_notes,created_at')
+        .eq('applicant_id', userId)
+        .order('created_at', { ascending: false }),
+    ])
 
-    if (fetchError) setError(fetchError.message)
-    else setItems((data ?? []) as unknown as ApplicantApplication[])
+    if (appRes.error) setError(appRes.error.message)
+    else setItems((appRes.data ?? []) as unknown as ApplicantApplication[])
+
+    if (!trainingRes.error && trainingRes.data) {
+      setTrainingItems(trainingRes.data as TrainingApplication[])
+    }
     setLoading(false)
   }, [userId])
 
@@ -98,12 +133,22 @@ export function MyApplicationsPage() {
             Track your submitted applications, interview schedules, and status history.
           </p>
         </div>
-        <Link
-          to="/jobs"
-          className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700"
-        >
-          Browse Opportunities
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {role === 'hudawi' && (
+            <Link
+              to="/hudawi/cv"
+              className="rounded-full border border-edu-200 bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+            >
+              Hudawi Portfolio
+            </Link>
+          )}
+          <Link
+            to={browsePath}
+            className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700"
+          >
+            Browse Opportunities
+          </Link>
+        </div>
       </div>
 
       {error && (
@@ -121,7 +166,7 @@ export function MyApplicationsPage() {
         <div className="rounded-3xl border border-slate-100 bg-white p-8 text-sm text-slate-500">
           Loading applications…
         </div>
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && trainingItems.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-12 text-center">
           <FileText className="mx-auto h-8 w-8 text-slate-300" />
           <p className="mt-3 font-display text-base font-bold text-slate-900">
@@ -133,6 +178,46 @@ export function MyApplicationsPage() {
         </div>
       ) : (
         <div className="space-y-4">
+          {trainingItems.map((t) => (
+            <article
+              key={t.id}
+              className="rounded-3xl border border-edu-100 bg-white p-6 shadow-xs"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-edu-50 px-2.5 py-0.5 text-[11px] font-semibold text-edu-700">
+                      Training Programme · {t.reference_number}
+                    </span>
+                    <span
+                      className={`rounded-full px-3 py-0.5 text-xs font-semibold capitalize ${
+                        STATUS_BADGE[t.status] ?? 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      {t.status.replace('_', ' ')}
+                    </span>
+                  </div>
+                  <h2 className="mt-2 font-display text-lg font-bold text-slate-900">
+                    One-Year Training Programme — Mohammed VI Institute, Morocco
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {t.dhiu_programme} · Intake {t.intake_year}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-500">
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5 text-edu-600" />
+                  Submitted {new Date(t.created_at).toLocaleDateString()}
+                </span>
+              </div>
+              {t.internal_notes && (
+                <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
+                  Note: {t.internal_notes}
+                </p>
+              )}
+            </article>
+          ))}
           {items.map((app) => {
             const opp = app.opportunities
             const canWithdraw = ![

@@ -8,6 +8,7 @@ export interface ExportField {
 export interface ExportSection {
   heading: string
   fields: ExportField[]
+  imageDataUrl?: string
 }
 
 function safeFilename(name: string): string {
@@ -73,6 +74,17 @@ export function downloadPdfReport(
     doc.text(section.heading, margin, y)
     y += 16
 
+    if (section.imageDataUrl) {
+      try {
+        ensureSpace(96)
+        const fmt = section.imageDataUrl.includes('image/png') ? 'PNG' : 'JPEG'
+        doc.addImage(section.imageDataUrl, fmt, margin, y, 72, 86)
+        y += 94
+      } catch {
+        // ignore invalid image data
+      }
+    }
+
     for (const field of section.fields) {
       const valueText = field.value || '—'
       const lines = doc.splitTextToSize(`${field.label}: ${valueText}`, maxWidth)
@@ -101,6 +113,7 @@ export function downloadWordReport(
       <h2 style="color:#1d4ed8;font-size:14pt;margin:18px 0 8px 0;border-bottom:1px solid #e2e8f0;padding-bottom:4px;">
         ${escapeHtml(section.heading)}
       </h2>
+      ${section.imageDataUrl ? `<p style="margin:6px 0 10px 0;"><img src="${section.imageDataUrl}" width="84" height="100" style="border:1px solid #cbd5e1;" /></p>` : ''}
       <table style="width:100%;border-collapse:collapse;font-size:10.5pt;margin-bottom:12px;">
         ${section.fields
           .map(

@@ -1,12 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { FileText } from 'lucide-react'
+import { Download, FileText } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
+import { openSignedDocument } from '../services/documents/documentService'
 import { ExportButtons } from '../components/common/ExportButtons'
 import type { ExportSection } from '../lib/utils/exportDetails'
+import { unifiedCvToExportSections } from '../lib/utils/unifiedCvExport'
+import { getUnifiedCvStorageKey } from '../lib/utils/unifiedCvPdf'
+import type { UnifiedCvProfile } from '../types/unifiedCv'
+
+interface AdminAppDoc {
+  document_id: string
+  documents: { id: string; original_filename: string; document_type: string } | null
+}
 
 interface AdminAppRow {
   id: string
+  applicant_id: string
   status: string
   submitted_at: string
   opportunities: {
@@ -15,6 +25,8 @@ interface AdminAppRow {
     institutions: { name: string } | null
   } | null
   profiles: { full_name: string; email: string } | null
+  application_documents?: AdminAppDoc[]
+  portfolio?: UnifiedCvProfile | null
 }
 
 interface TrainingAppRow {
@@ -50,19 +62,31 @@ const STATUSES = [
   'withdrawn',
 ] as const
 
-function adminAppToSection(row: AdminAppRow): ExportSection {
-  return {
-    heading: `${row.profiles?.full_name ?? 'Applicant'} — ${row.opportunities?.title ?? 'Opportunity'}`,
-    fields: [
-      { label: 'Applicant Name', value: row.profiles?.full_name ?? '—' },
-      { label: 'Applicant Email', value: row.profiles?.email ?? '—' },
-      { label: 'Opportunity', value: row.opportunities?.title ?? '—' },
-      { label: 'Opportunity Type', value: row.opportunities?.opportunity_type ?? '—' },
-      { label: 'Institution', value: row.opportunities?.institutions?.name ?? '—' },
-      { label: 'Status', value: row.status.replace('_', ' ') },
-      { label: 'Submitted On', value: new Date(row.submitted_at).toLocaleString() },
-    ],
+function adminAppToSections(row: AdminAppRow): ExportSection[] {
+  let portfolio = row.portfolio ?? null
+  if (!portfolio && row.applicant_id) {
+    try {
+      const raw = localStorage.getItem(getUnifiedCvStorageKey(row.applicant_id))
+      if (raw) portfolio = JSON.parse(raw) as UnifiedCvProfile
+    } catch {
+      // ignore storage errors
+    }
   }
+  return [
+    {
+      heading: `${row.profiles?.full_name ?? 'Applicant'} — ${row.opportunities?.title ?? 'Opportunity'}`,
+      fields: [
+        { label: 'Applicant Name', value: row.profiles?.full_name ?? '—' },
+        { label: 'Applicant Email', value: row.profiles?.email ?? '—' },
+        { label: 'Opportunity', value: row.opportunities?.title ?? '—' },
+        { label: 'Opportunity Type', value: row.opportunities?.opportunity_type ?? '—' },
+        { label: 'Institution', value: row.opportunities?.institutions?.name ?? '—' },
+        { label: 'Status', value: row.status.replace('_', ' ') },
+        { label: 'Submitted On', value: new Date(row.submitted_at).toLocaleString() },
+      ],
+    },
+    ...unifiedCvToExportSections(portfolio),
+  ]
 }
 
 export function AdminApplicationsPage() {
@@ -71,29 +95,84 @@ export function AdminApplicationsPage() {
   const [trainingItems, setTrainingItems] = useState<TrainingAppRow[]>([])
   const [trainingLoaded, setTrainingLoaded] = useState(false)
   const [filter, setFilter] = useState<string>('all')
+  const [notes, setNotes] = useState<Record<string, string>>({})
+  const [interviewDates, setInterviewDates] = useState<Record<string, string>>({})
+  const [busyId, setBusyId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [actionMessage, setActionMessage] = useState('')
 
-  useEffect(() => {
+  const reloadApps = useCallback(async () => {
     if (!supabase) return
-    let active = true
-    void supabase
+    setLoading(true)
+    const { data, error: fetchError } = await supabase
       .from('applications')
       .select(
-        'id,status,submitted_at,opportunities(title,opportunity_type,institutions(name)),profiles!applications_applicant_id_fkey(full_name,email)',
+        'id,applicant_id,status,submitted_at,opportunities(title,opportunity_type,institutions(name)),profiles!applications_applicant_id_fkey(full_name,email),application_documents(document_id,documents(id,original_filename,document_type))',
       )
       .order('submitted_at', { ascending: false })
       .limit(100)
-      .then(({ data, error: fetchError }) => {
-        if (!active) return
-        if (fetchError) setError(fetchError.message)
-        else setItems((data ?? []) as unknown as AdminAppRow[])
-        setLoading(false)
-      })
-    return () => {
-      active = false
+    if (fetchError) {
+      setError(fetchError.message)
+    } else {
+      const rows = (data ?? []) as unknown as AdminAppRow[]
+      const applicantIds = Array.from(new Set(rows.map((r) => r.applicant_id).filter(Boolean)))
+      if (applicantIds.length > 0) {
+        const { data: hudawiDocs } = await supabase
+          .from('hudawi_profiles')
+          .select('user_id,unified_cv')
+          .in('user_id', applicantIds)
+        const cvMap = new Map(
+          (hudawiDocs ?? []).map((h) => [h.user_id as string, h.unified_cv as UnifiedCvProfile | null]),
+        )
+        setItems(rows.map((r) => ({ ...r, portfolio: cvMap.get(r.applicant_id) ?? null })))
+      } else {
+        setItems(rows)
+      }
     }
+    setLoading(false)
   }, [])
+
+  useEffect(() => {
+    void Promise.resolve().then(reloadApps)
+  }, [reloadApps])
+
+  async function updateAppStatus(
+    id: string,
+    newStatus: 'under_review' | 'shortlisted' | 'interview' | 'rejected' | 'accepted',
+  ) {
+    if (!supabase) return
+    const note = (notes[id] ?? '').trim()
+    if (newStatus === 'rejected' && !note) {
+      setError('Please enter a rejection reason in Decision Note before rejecting.')
+      return
+    }
+    const interviewVal = interviewDates[id]
+    if (newStatus === 'interview' && !interviewVal) {
+      setError('Select an interview date and time before scheduling.')
+      return
+    }
+    setBusyId(id)
+    setError('')
+    setActionMessage('')
+    const { error: rpcError } = await supabase.rpc('update_application_status', {
+      p_application_id: id,
+      p_new_status: newStatus,
+      p_notes: note || null,
+      p_interview_at:
+        newStatus === 'interview' && interviewVal
+          ? new Date(interviewVal).toISOString()
+          : null,
+    })
+    if (rpcError) {
+      setError(rpcError.message)
+    } else {
+      setActionMessage(`Application updated to ${newStatus.replace('_', ' ')}.`)
+      void supabase.functions.invoke('send-notifications').catch(() => {})
+      await reloadApps()
+    }
+    setBusyId(null)
+  }
 
   useEffect(() => {
     if (!supabase || tab !== 'training' || trainingLoaded) return
@@ -150,7 +229,7 @@ export function AdminApplicationsPage() {
             filename="dhiu-applications-report"
             title="Applications Overview Report"
             subtitle={`Filter: ${filter} (${visible.length} application(s))`}
-            sections={() => visible.map(adminAppToSection)}
+            sections={() => visible.flatMap(adminAppToSections)}
           />
         )}
       </div>
@@ -243,6 +322,11 @@ export function AdminApplicationsPage() {
           {error}
         </p>
       )}
+      {actionMessage && (
+        <p role="status" className="rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-800">
+          {actionMessage}
+        </p>
+      )}
 
       {loading ? (
         <div className="rounded-3xl border border-slate-100 bg-white p-8 text-sm text-slate-500">
@@ -254,54 +338,137 @@ export function AdminApplicationsPage() {
           <p className="mt-2">No applications found.</p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-3xl border border-slate-100 bg-white shadow-xs">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold text-slate-600">
-              <tr>
-                <th className="px-5 py-3.5">Applicant</th>
-                <th className="px-5 py-3.5">Opportunity</th>
-                <th className="px-5 py-3.5">Institution</th>
-                <th className="px-5 py-3.5">Status</th>
-                <th className="px-5 py-3.5">Submitted</th>
-                <th className="px-5 py-3.5 text-right">Export</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {visible.map((row) => (
-                <tr key={row.id} className="hover:bg-slate-50/50">
-                  <td className="px-5 py-3.5">
-                    <p className="font-semibold text-slate-900">
-                      {row.profiles?.full_name ?? 'Applicant'}
-                    </p>
-                    <p className="text-xs text-slate-500">{row.profiles?.email ?? ''}</p>
-                  </td>
-                  <td className="px-5 py-3.5 font-medium text-slate-800">
-                    {row.opportunities?.title ?? 'Opportunity'}
-                  </td>
-                  <td className="px-5 py-3.5 text-slate-600">
-                    {row.opportunities?.institutions?.name ?? 'Institution'}
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <span className="rounded-full bg-edu-50 px-2.5 py-0.5 text-xs font-semibold capitalize text-edu-700">
-                      {row.status.replace('_', ' ')}
+        <div className="space-y-4">
+          {visible.map((row) => (
+            <article
+              key={row.id}
+              className="rounded-3xl border border-slate-100 bg-white p-6 shadow-xs"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-edu-50 px-2.5 py-0.5 text-[11px] font-semibold text-edu-700">
+                      {row.opportunities?.title ?? 'Opportunity'}
                     </span>
-                  </td>
-                  <td className="px-5 py-3.5 text-xs text-slate-500">
+                    <span className="text-xs text-slate-500">
+                      {row.opportunities?.institutions?.name ?? 'Institution'}
+                    </span>
+                  </div>
+                  <h2 className="mt-1.5 font-display text-lg font-bold text-slate-900">
+                    {row.profiles?.full_name ?? 'Applicant'}
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {row.profiles?.email ?? ''} · Submitted{' '}
                     {new Date(row.submitted_at).toLocaleDateString()}
-                  </td>
-                  <td className="px-5 py-3.5 text-right">
-                    <ExportButtons
-                      compact
-                      filename={`application-${row.profiles?.full_name ?? row.id}`}
-                      title={`Application — ${row.profiles?.full_name ?? 'Applicant'}`}
-                      subtitle={row.opportunities?.title ?? 'Opportunity'}
-                      sections={() => [adminAppToSection(row)]}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {(row.application_documents ?? []).map(
+                    (ad) =>
+                      ad.documents && (
+                        <button
+                          key={ad.document_id}
+                          type="button"
+                          onClick={() => void openSignedDocument(ad.documents!.id)}
+                          className="inline-flex items-center gap-1 rounded-full border border-edu-200 bg-edu-50 px-3 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+                          title={ad.documents.original_filename}
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          {ad.documents.document_type === 'cv' ? 'CV' : ad.documents.original_filename}
+                        </button>
+                      ),
+                  )}
+                  <ExportButtons
+                    compact
+                    filename={`application-${row.profiles?.full_name ?? row.id}`}
+                    title={`Application — ${row.profiles?.full_name ?? 'Applicant'}`}
+                    subtitle={row.opportunities?.title ?? 'Opportunity'}
+                    sections={() => adminAppToSections(row)}
+                  />
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold capitalize text-slate-700">
+                    {row.status.replace('_', ' ')}
+                  </span>
+                </div>
+              </div>
+
+              {row.status !== 'withdrawn' && (
+                <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Decision Note / Rejection Reason
+                      <input
+                        type="text"
+                        value={notes[row.id] ?? ''}
+                        onChange={(e) =>
+                          setNotes((prev) => ({ ...prev, [row.id]: e.target.value }))
+                        }
+                        placeholder="Required for Reject; optional otherwise..."
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none"
+                      />
+                    </label>
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Interview Date &amp; Time (for Interview action)
+                      <input
+                        type="datetime-local"
+                        value={interviewDates[row.id] ?? ''}
+                        onChange={(e) =>
+                          setInterviewDates((prev) => ({
+                            ...prev,
+                            [row.id]: e.target.value,
+                          }))
+                        }
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void updateAppStatus(row.id, 'under_review')}
+                      className="rounded-full border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      Under Review
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void updateAppStatus(row.id, 'shortlisted')}
+                      className="rounded-full bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
+                    >
+                      Shortlist
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void updateAppStatus(row.id, 'interview')}
+                      className="rounded-full bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                    >
+                      Schedule Interview
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void updateAppStatus(row.id, 'accepted')}
+                      className="rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      Approve / Accept
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void updateAppStatus(row.id, 'rejected')}
+                      className="rounded-full border border-red-200 px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              )}
+            </article>
+          ))}
         </div>
       )}
         </>

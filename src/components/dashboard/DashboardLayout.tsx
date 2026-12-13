@@ -67,9 +67,9 @@ const ROLE_NAV: Record<AccountRole, NavItem[]> = {
   ],
   admin: [
     { label: 'Dashboard', to: '/secure-admin/dashboard', icon: Home },
-    { label: 'Verifications', to: '/secure-admin/verifications', icon: ShieldCheck },
+    { label: 'Users Verifications', to: '/secure-admin/verifications', icon: ShieldCheck },
     { label: 'Users', to: '/secure-admin/users', icon: Users },
-    { label: 'Institutions', to: '/secure-admin/institutions', icon: Building2 },
+    { label: 'Institution Verifications', to: '/secure-admin/institutions', icon: Building2 },
     { label: 'Opportunities', to: '/secure-admin/opportunities', icon: Briefcase },
     { label: 'Applications', to: '/secure-admin/applications', icon: FileText },
     { label: 'Notifications', to: '/secure-admin/notifications', icon: Bell },
@@ -90,6 +90,7 @@ const ROLE_TITLES: Record<AccountRole, string> = {
 export function DashboardLayout() {
   const { session, profile, role } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const navigate = useNavigate()
@@ -104,7 +105,7 @@ export function DashboardLayout() {
           ? '/pg/notifications'
           : role === 'institution'
             ? '/organisation/notifications'
-            : '/secure-admin/dashboard'
+            : '/secure-admin/notifications'
 
   useEffect(() => {
     if (!supabase || !userId) return
@@ -270,18 +271,55 @@ export function DashboardLayout() {
               )}
             </Link>
 
-            <div className="flex items-center gap-2.5 rounded-full border border-slate-100 bg-white py-1 pl-1 pr-3 shadow-2xs">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-edu-600 text-xs font-bold text-white">
-                {initials}
-              </span>
-              <div className="hidden text-left leading-tight sm:block">
-                <p className="text-xs font-bold text-slate-900">
-                  {profile?.full_name ?? 'Member'}
-                </p>
-                <p className="text-[10px] font-medium text-slate-500">
-                  {role ? ROLE_TITLES[role] : ''}
-                </p>
-              </div>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setAccountMenuOpen((prev) => !prev)}
+                className="flex items-center gap-2.5 rounded-full border border-slate-100 bg-white py-1 pl-1 pr-3 shadow-2xs transition-colors hover:border-edu-200 hover:bg-slate-50"
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-edu-600 text-xs font-bold text-white">
+                  {initials}
+                </span>
+                <div className="hidden text-left leading-tight sm:block">
+                  <p className="text-xs font-bold text-slate-900">
+                    {profile?.full_name ?? 'Member'}
+                  </p>
+                  <p className="text-[10px] font-medium text-slate-500">
+                    {role ? ROLE_TITLES[role] : ''}
+                  </p>
+                </div>
+              </button>
+
+              {accountMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setAccountMenuOpen(false)}
+                  />
+                  <div className="absolute right-0 z-40 mt-2 w-56 rounded-2xl border border-slate-100 bg-white p-2 shadow-xl">
+                    <div className="border-b border-slate-100 px-3 py-2">
+                      <p className="truncate text-xs font-bold text-slate-900">
+                        {profile?.full_name ?? 'Member'}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-500">
+                        {profile?.email ?? ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setAccountMenuOpen(false)
+                        void handleSignOut()
+                      }}
+                      className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      <span>{busy ? 'Signing out…' : 'Sign out'}</span>
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </header>

@@ -64,7 +64,9 @@ export function HudawiProfileStudioPage() {
   const [savedNotice, setSavedNotice] = useState('')
   const [photoError, setPhotoError] = useState('')
   const [campusSearch, setCampusSearch] = useState('')
+  const [campusOpen, setCampusOpen] = useState(false)
   const [deptSearch, setDeptSearch] = useState('')
+  const [deptOpen, setDeptOpen] = useState(false)
   const [customLanguage, setCustomLanguage] = useState('')
 
   // Embedded DHIU Verification state (Section 4)
@@ -75,25 +77,6 @@ export function HudawiProfileStudioPage() {
   const [verifyMessage, setVerifyMessage] = useState('')
   const [verifyError, setVerifyError] = useState('')
 
-  useEffect(() => {
-    if (!supabase || !session?.user.id) return
-    let active = true
-    void supabase
-      .from('hudawi_profiles')
-      .select('dhiu_id,graduation_year,verification_status')
-      .eq('user_id', session.user.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (!active || !data) return
-        setDhiuId(data.dhiu_id ?? '')
-        setGradYear(data.graduation_year ? String(data.graduation_year) : '')
-        setVerificationStatus(data.verification_status ?? 'unverified')
-      })
-    return () => {
-      active = false
-    }
-  }, [session?.user.id])
-
   const [cv, setCv] = useState<UnifiedCvProfile>(() => {
     try {
       const raw = localStorage.getItem(storageKey)
@@ -103,6 +86,28 @@ export function HudawiProfileStudioPage() {
     }
     return EMPTY_CV(profile?.full_name ?? '')
   })
+
+  useEffect(() => {
+    if (!supabase || !session?.user.id) return
+    let active = true
+    void supabase
+      .from('hudawi_profiles')
+      .select('dhiu_id,graduation_year,verification_status,unified_cv')
+      .eq('user_id', session.user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!active || !data) return
+        setDhiuId(data.dhiu_id ?? '')
+        setGradYear(data.graduation_year ? String(data.graduation_year) : '')
+        setVerificationStatus(data.verification_status ?? 'unverified')
+        if (data.unified_cv) {
+          setCv(data.unified_cv as UnifiedCvProfile)
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [session?.user.id])
 
   const filteredCampuses = useMemo(
     () =>
@@ -133,6 +138,12 @@ export function HudawiProfileStudioPage() {
     const updated = { ...cv, updatedAt: new Date().toISOString() }
     setCv(updated)
     localStorage.setItem(storageKey, JSON.stringify(updated))
+    if (supabase && session?.user.id) {
+      void supabase
+        .from('hudawi_profiles')
+        .update({ unified_cv: updated })
+        .eq('user_id', session.user.id)
+    }
     setSavedNotice('Unified CV Profile saved.')
     window.setTimeout(() => setSavedNotice(''), 3000)
   }
@@ -262,12 +273,6 @@ export function HudawiProfileStudioPage() {
           </p>
         </div>
       </div>
-
-      {savedNotice && (
-        <p role="status" className="rounded-2xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">
-          {savedNotice}
-        </p>
-      )}
 
       {/* Mode Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
@@ -452,59 +457,118 @@ export function HudawiProfileStudioPage() {
 
           {/* 3. UG Campus & 4. PG Department */}
           <section className="grid gap-6 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs sm:grid-cols-2">
-            <div className="space-y-2">
+            <div className="relative space-y-2">
               <h2 className="font-display text-base font-bold text-slate-900">
                 3. UG Campus *
               </h2>
-              <input
-                type="search"
-                value={campusSearch}
-                onChange={(e) => setCampusSearch(e.target.value)}
-                placeholder="Search UG campus..."
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-edu-600 focus:outline-none"
-              />
-              <select
-                value={cv.ugCampus}
-                onChange={(e) => setCv((p) => ({ ...p, ugCampus: e.target.value }))}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-edu-600 focus:outline-none"
-              >
-                <option value="">Select UG Campus</option>
-                {filteredCampuses.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <input
+                  type="search"
+                  value={campusSearch || cv.ugCampus}
+                  onFocus={() => setCampusOpen(true)}
+                  onChange={(e) => {
+                    setCampusSearch(e.target.value)
+                    setCampusOpen(true)
+                    if (!e.target.value) setCv((p) => ({ ...p, ugCampus: '' }))
+                  }}
+                  placeholder="Search or select UG campus..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-edu-600 focus:outline-none"
+                />
+                {campusOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-10"
+                      onClick={() => setCampusOpen(false)}
+                    />
+                    <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white py-1 shadow-lg">
+                      {filteredCampuses.length === 0 ? (
+                        <li className="px-3.5 py-2 text-xs text-slate-500">
+                          No matching UG campus found.
+                        </li>
+                      ) : (
+                        filteredCampuses.map((c) => (
+                          <li key={c}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCv((p) => ({ ...p, ugCampus: c }))
+                                setCampusSearch('')
+                                setCampusOpen(false)
+                              }}
+                              className={`w-full px-3.5 py-2 text-left text-xs hover:bg-edu-50 ${
+                                cv.ugCampus === c
+                                  ? 'bg-edu-50 font-bold text-edu-700'
+                                  : 'text-slate-700'
+                              }`}
+                            >
+                              {c}
+                            </button>
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                  </>
+                )}
+              </div>
             </div>
 
-            <div className="space-y-2">
+            <div className="relative space-y-2">
               <h2 className="font-display text-base font-bold text-slate-900">
                 4. PG Department of DHIU *
               </h2>
-              <input
-                type="search"
-                value={deptSearch}
-                onChange={(e) => setDeptSearch(e.target.value)}
-                placeholder="Search PG department..."
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-edu-600 focus:outline-none"
-              />
-              <select
-                value={cv.pgDepartment}
-                onChange={(e) =>
-                  setCv((p) => ({ ...p, pgDepartment: e.target.value }))
-                }
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-edu-600 focus:outline-none"
-              >
-                <option value="">Select PG Department</option>
-                {filteredDepts.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <input
+                  type="search"
+                  value={deptSearch || cv.pgDepartment}
+                  onFocus={() => setDeptOpen(true)}
+                  onChange={(e) => {
+                    setDeptSearch(e.target.value)
+                    setDeptOpen(true)
+                    if (!e.target.value) setCv((p) => ({ ...p, pgDepartment: '' }))
+                  }}
+                  placeholder="Search or select PG department..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-edu-600 focus:outline-none"
+                />
+                {deptOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-10"
+                      onClick={() => setDeptOpen(false)}
+                    />
+                    <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white py-1 shadow-lg">
+                      {filteredDepts.length === 0 ? (
+                        <li className="px-3.5 py-2 text-xs text-slate-500">
+                          No matching PG department found.
+                        </li>
+                      ) : (
+                        filteredDepts.map((d) => (
+                          <li key={d}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCv((p) => ({ ...p, pgDepartment: d }))
+                                setDeptSearch('')
+                                setDeptOpen(false)
+                              }}
+                              className={`w-full px-3.5 py-2 text-left text-xs hover:bg-edu-50 ${
+                                cv.pgDepartment === d
+                                  ? 'bg-edu-50 font-bold text-edu-700'
+                                  : 'text-slate-700'
+                              }`}
+                            >
+                              {d}
+                            </button>
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                  </>
+                )}
+              </div>
+            </div>
 
-              {/* Embedded DHIU Verification under Section 4 */}
-              <div className="mt-4 space-y-3 rounded-2xl border border-edu-100 bg-edu-50/50 p-4">
+            {/* Embedded DHIU Verification (full width) */}
+            <div className="space-y-3 rounded-2xl border border-edu-100 bg-edu-50/50 p-4 sm:col-span-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="h-4 w-4 text-edu-600" />
@@ -562,7 +626,6 @@ export function HudawiProfileStudioPage() {
                       : 'Submit Verification'}
                 </button>
               </div>
-            </div>
           </section>
 
           {/* 5. Education & Professional Courses */}
@@ -1162,6 +1225,15 @@ export function HudawiProfileStudioPage() {
               Download A4 PDF
             </button>
           </div>
+
+          {savedNotice && (
+            <p
+              role="status"
+              className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-center text-xs font-semibold text-emerald-800 shadow-2xs"
+            >
+              {savedNotice}
+            </p>
+          )}
         </div>
       )}
 

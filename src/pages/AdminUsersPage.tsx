@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Search, ShieldAlert, UserCheck, Users } from 'lucide-react'
+import { Clock, Search, ShieldAlert, UserCheck, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import { ExportButtons } from '../components/common/ExportButtons'
 import type { ExportSection } from '../lib/utils/exportDetails'
+import { unifiedCvToExportSections } from '../lib/utils/unifiedCvExport'
+import { getUnifiedCvStorageKey } from '../lib/utils/unifiedCvPdf'
+import type { UnifiedCvProfile } from '../types/unifiedCv'
 
 interface AdminUserRow {
   id: string
@@ -17,6 +20,7 @@ interface AdminUserRow {
   programme?: string
   academic_detail?: string
   verification_status?: string
+  unified_cv?: UnifiedCvProfile | null
 }
 
 const ROLE_DISPLAY: Record<string, string> = {
@@ -27,7 +31,7 @@ const ROLE_DISPLAY: Record<string, string> = {
   admin: 'Admin',
 }
 
-function userToSection(user: AdminUserRow): ExportSection {
+function userToSections(user: AdminUserRow): ExportSection[] {
   const fields = [
     { label: 'Full Name', value: user.full_name },
     { label: 'Email', value: user.email },
@@ -44,10 +48,22 @@ function userToSection(user: AdminUserRow): ExportSection {
       { label: 'Verification Status', value: user.verification_status ?? 'pending' },
     )
   }
-  return {
-    heading: `${user.full_name} (${ROLE_DISPLAY[user.role] ?? user.role.replace('_', ' ')})`,
-    fields,
+  let portfolio = user.unified_cv ?? null
+  if (!portfolio && user.role === 'hudawi') {
+    try {
+      const raw = localStorage.getItem(getUnifiedCvStorageKey(user.id))
+      if (raw) portfolio = JSON.parse(raw) as UnifiedCvProfile
+    } catch {
+      // ignore storage errors
+    }
   }
+  return [
+    {
+      heading: `${user.full_name} (${ROLE_DISPLAY[user.role] ?? user.role.replace('_', ' ')})`,
+      fields,
+    },
+    ...unifiedCvToExportSections(portfolio),
+  ]
 }
 
 export function AdminUsersPage() {
@@ -63,7 +79,7 @@ export function AdminUsersPage() {
     if (!supabase) return
     setLoading(true)
     setError('')
-    const [profilesRes, rolesRes, hudawiRes, studentRes] = await Promise.all([
+    const [profilesRes, rolesRes, hudawiRes, studentRes, instMemberRes] = await Promise.all([
       supabase
         .from('profiles')
         .select('id,full_name,email,phone,account_status,created_at')
@@ -71,10 +87,13 @@ export function AdminUsersPage() {
       supabase.from('user_roles').select('user_id,role'),
       supabase
         .from('hudawi_profiles')
-        .select('user_id,dhiu_id,programme,graduation_year,verification_status'),
+        .select('user_id,dhiu_id,programme,graduation_year,verification_status,unified_cv'),
       supabase
         .from('student_profiles')
         .select('user_id,dhiu_id,programme,department,academic_year,verification_status'),
+      supabase
+        .from('institution_members')
+        .select('user_id,institutions(verification_status)'),
     ])
 
     if (profilesRes.error || rolesRes.error) {
@@ -88,10 +107,17 @@ export function AdminUsersPage() {
     )
     const hudawiMap = new Map((hudawiRes.data ?? []).map((h) => [h.user_id as string, h]))
     const studentMap = new Map((studentRes.data ?? []).map((s) => [s.user_id as string, s]))
+    const instMap = new Map(
+      (instMemberRes.data ?? []).map((m) => [
+        m.user_id as string,
+        (m.institutions as { verification_status?: string } | null)?.verification_status,
+      ]),
+    )
 
     const merged: AdminUserRow[] = (profilesRes.data ?? []).map((p) => {
       const h = hudawiMap.get(p.id)
       const s = studentMap.get(p.id)
+      const instVerif = instMap.get(p.id)
       return {
         id: p.id,
         full_name: p.full_name,
@@ -107,7 +133,8 @@ export function AdminUsersPage() {
           : s
             ? `${s.department} · ${s.academic_year}`
             : undefined,
-        verification_status: h?.verification_status ?? s?.verification_status,
+        verification_status: h?.verification_status ?? s?.verification_status ?? instVerif,
+        unified_cv: (h?.unified_cv as UnifiedCvProfile | null | undefined) ?? null,
       }
     })
     setUsers(merged)
@@ -173,7 +200,7 @@ export function AdminUsersPage() {
             filename="dhiu-users-full-report"
             title="Registered Users Directory"
             subtitle={`${filtered.length} user(s)`}
-            sections={() => filtered.map(userToSection)}
+            sections={() => filtered.flatMap(userToSections)}
           />
         )}
       </div>
@@ -255,20 +282,42 @@ export function AdminUsersPage() {
                     </span>
                   </td>
                   <td className="px-5 py-3.5">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
-                        user.account_status === 'active'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-red-50 text-red-700'
-                      }`}
-                    >
-                      {user.account_status === 'active' ? (
-                        <UserCheck className="h-3 w-3" />
-                      ) : (
-                        <ShieldAlert className="h-3 w-3" />
-                      )}
-                      {user.account_status}
-                    </span>
+                    {(() => {
+                      const displayStatus =
+                        user.account_status === 'suspended'
+                          ? 'suspended'
+                          : user.role === 'admin' || user.verification_status === 'approved'
+                            ? 'active'
+                            : user.verification_status === 'pending'
+                              ? 'pending'
+                              : user.verification_status === 'rejected'
+                                ? 'rejected'
+                                : 'not_submitted'
+                      const label =
+                        displayStatus === 'not_submitted' ? 'Not Verified' : displayStatus
+                      return (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
+                            displayStatus === 'active'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : displayStatus === 'pending'
+                                ? 'bg-amber-50 text-amber-800'
+                                : displayStatus === 'not_submitted'
+                                  ? 'bg-slate-100 text-slate-600'
+                                  : 'bg-red-50 text-red-700'
+                          }`}
+                        >
+                          {displayStatus === 'active' ? (
+                            <UserCheck className="h-3 w-3" />
+                          ) : displayStatus === 'pending' ? (
+                            <Clock className="h-3 w-3" />
+                          ) : (
+                            <ShieldAlert className="h-3 w-3" />
+                          )}
+                          {label}
+                        </span>
+                      )
+                    })()}
                   </td>
                   <td className="px-5 py-3.5">
                     <ExportButtons
@@ -276,7 +325,7 @@ export function AdminUsersPage() {
                       filename={`user-${user.full_name}`}
                       title={`User Details — ${user.full_name}`}
                       subtitle={user.email}
-                      sections={() => [userToSection(user)]}
+                      sections={() => userToSections(user)}
                     />
                   </td>
                   <td className="px-5 py-3.5 text-right">
