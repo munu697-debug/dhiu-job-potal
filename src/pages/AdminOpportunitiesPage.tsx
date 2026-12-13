@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Briefcase, CheckCircle2, Clock, Plus, Trash2, XCircle } from 'lucide-react'
+import { Briefcase, CheckCircle2, Clock, Plus, Trash2, X, XCircle } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import { OPPORTUNITY_TYPE_LABELS } from '../lib/permissions/eligibility'
 import type { OpportunityStatus, OpportunityType } from '../types/opportunity'
+import { ExchangeApplicationPage } from './ExchangeApplicationPage'
+import { IdspApplicationPage } from './IdspApplicationPage'
+import { TrainingProgrammeApplicationPage } from './TrainingProgrammeApplicationPage'
 import {
   DEFAULT_EXCHANGE_CONFIG,
   DEFAULT_IDSP_CONFIG,
@@ -81,6 +84,9 @@ export function AdminOpportunitiesPage() {
     DEFAULT_TRAINING_CONFIG,
   )
   const [savingCfg, setSavingCfg] = useState(false)
+  const [previewFormType, setPreviewFormType] = useState<'exchange' | 'idsp' | 'training' | null>(
+    null,
+  )
   const [editingItem, setEditingItem] = useState<AdminOpportunityRow | null>(null)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
@@ -589,13 +595,13 @@ export function AdminOpportunitiesPage() {
                 >
                   {savingCfg ? 'Saving…' : 'Save Exchange Form Settings'}
                 </button>
-                <Link
-                  to="/exchange/apply"
-                  target="_blank"
+                <button
+                  type="button"
+                  onClick={() => setPreviewFormType('exchange')}
                   className="rounded-full border border-edu-200 bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100"
                 >
                   Preview Form
-                </Link>
+                </button>
                 <button type="button" onClick={() => setShowAdd(false)} className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">
                   Close
                 </button>
@@ -671,13 +677,13 @@ export function AdminOpportunitiesPage() {
                 >
                   {savingCfg ? 'Saving…' : 'Save IDSEP Settings'}
                 </button>
-                <Link
-                  to="/idsp/apply"
-                  target="_blank"
+                <button
+                  type="button"
+                  onClick={() => setPreviewFormType('idsp')}
                   className="rounded-full border border-edu-200 bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100"
                 >
                   Preview Form
-                </Link>
+                </button>
                 <button type="button" onClick={() => setShowAdd(false)} className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">
                   Close
                 </button>
@@ -701,26 +707,32 @@ export function AdminOpportunitiesPage() {
                 </label>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <input
-                  type="number"
-                  value={trainingCfg.config.intakeYear}
-                  onChange={(e) =>
-                    setTrainingCfg((p) => ({ ...p, config: { ...p.config, intakeYear: Number(e.target.value) || 2027 } }))
-                  }
-                  placeholder="Intake Year (e.g. 2027)"
-                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-                />
-                <input
-                  type="number"
-                  min={1}
-                  max={60}
-                  value={trainingCfg.config.maxBatch}
-                  onChange={(e) =>
-                    setTrainingCfg((p) => ({ ...p, config: { ...p.config, maxBatch: Number(e.target.value) || 30 } }))
-                  }
-                  placeholder="Max Batch Number (e.g. 30)"
-                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-                />
+                <label className="block text-xs font-semibold text-slate-700">
+                  Intake Year (e.g. 2027)
+                  <input
+                    type="number"
+                    value={trainingCfg.config.intakeYear}
+                    onChange={(e) =>
+                      setTrainingCfg((p) => ({ ...p, config: { ...p.config, intakeYear: Number(e.target.value) || 2027 } }))
+                    }
+                    placeholder="Intake Year (e.g. 2027)"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Max Batch Number (Batch 1 – {trainingCfg.config.maxBatch})
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={trainingCfg.config.maxBatch}
+                    onChange={(e) =>
+                      setTrainingCfg((p) => ({ ...p, config: { ...p.config, maxBatch: Number(e.target.value) || 30 } }))
+                    }
+                    placeholder="Max Batch Number (e.g. 30)"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
               </div>
               <input
                 value={trainingCfg.config.title}
@@ -750,13 +762,13 @@ export function AdminOpportunitiesPage() {
                 >
                   {savingCfg ? 'Saving…' : 'Save Training Programme Settings'}
                 </button>
-                <Link
-                  to="/training-programme/apply"
-                  target="_blank"
+                <button
+                  type="button"
+                  onClick={() => setPreviewFormType('training')}
                   className="rounded-full border border-edu-200 bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100"
                 >
                   Preview Form
-                </Link>
+                </button>
                 <button type="button" onClick={() => setShowAdd(false)} className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">
                   Close
                 </button>
@@ -982,6 +994,31 @@ export function AdminOpportunitiesPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+      {previewFormType && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-slate-50 p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
+              <h2 className="font-display text-lg font-bold text-slate-900">
+                {previewFormType === 'exchange'
+                  ? 'Preview: Academic Exchange Programme Form'
+                  : previewFormType === 'idsp'
+                    ? 'Preview: IDSEP Application Form'
+                    : 'Preview: One-Year Training Programme Form'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setPreviewFormType(null)}
+                className="rounded-full bg-white p-2 text-slate-500 shadow-2xs hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            {previewFormType === 'exchange' && <ExchangeApplicationPage />}
+            {previewFormType === 'idsp' && <IdspApplicationPage />}
+            {previewFormType === 'training' && <TrainingProgrammeApplicationPage />}
+          </div>
         </div>
       )}
     </div>

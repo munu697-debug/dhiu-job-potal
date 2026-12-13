@@ -37,6 +37,9 @@ export function TrainingProgrammeApplicationPage() {
     { length: Math.max(1, cfgRecord.config.maxBatch || 30) },
     (_, i) => `Batch ${i + 1}`,
   )
+  const intakeYearOptions = Array.from(
+    new Set([cfgRecord.config.intakeYear, ...INTAKE_YEARS]),
+  ).sort((a, b) => a - b)
 
   // Section 2: Personal Details
   const [passportName, setPassportName] = useState(profile?.full_name ?? '')
@@ -312,7 +315,7 @@ export function TrainingProgrammeApplicationPage() {
                 onChange={(e) => setIntakeYear(Number(e.target.value))}
                 className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
               >
-                {INTAKE_YEARS.map((yr) => (
+                {intakeYearOptions.map((yr) => (
                   <option key={yr} value={yr}>
                     {yr}
                   </option>
