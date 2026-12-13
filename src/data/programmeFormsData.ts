@@ -53,6 +53,14 @@ export const IDSP_DEPARTMENTS: string[] = [
   "Qur'an & Related Sciences",
 ]
 
+export interface CustomDocumentField {
+  id: string
+  label: string
+  hint: string
+  required: boolean
+  pdfOnly?: boolean
+}
+
 export interface ExchangeFormConfig {
   intakeTerm: string
   deadline: string
@@ -63,6 +71,7 @@ export interface ExchangeFormConfig {
   institutions: string[]
   departments: string[]
   customQuestions: { id: string; prompt: string; required: boolean }[]
+  customDocuments?: CustomDocumentField[]
 }
 
 export interface IdspFormConfig {
@@ -72,6 +81,21 @@ export interface IdspFormConfig {
   circularUrl: string
   departmentListUrl: string
   closedMessage: string
+  requirePrevYearMarklist?: boolean
+  requirePrevSemMarklist?: boolean
+  requireNoc?: boolean
+  requireLastSemMarklist?: boolean
+  customDocuments?: CustomDocumentField[]
+}
+
+export interface TrainingProgrammeItem {
+  id: string
+  title: string
+  instructions: string
+  intakeYear: number
+  maxBatch: number
+  isOpen: boolean
+  customDocuments?: CustomDocumentField[]
 }
 
 export interface TrainingFormConfig {
@@ -79,6 +103,7 @@ export interface TrainingFormConfig {
   maxBatch: number
   title: string
   instructions: string
+  programmes?: TrainingProgrammeItem[]
 }
 
 export interface ProgrammeConfigRecord<T> {
@@ -101,6 +126,7 @@ export const DEFAULT_EXCHANGE_CONFIG: ProgrammeConfigRecord<ExchangeFormConfig> 
     institutions: IDSP_INSTITUTIONS,
     departments: PG_DEPARTMENTS,
     customQuestions: [],
+    customDocuments: [],
   },
 }
 
@@ -113,6 +139,11 @@ export const DEFAULT_IDSP_CONFIG: ProgrammeConfigRecord<IdspFormConfig> = {
     circularUrl: '',
     departmentListUrl: '',
     closedMessage: 'IDSEP applications are currently closed by OGEA.',
+    requirePrevYearMarklist: false,
+    requirePrevSemMarklist: false,
+    requireNoc: false,
+    requireLastSemMarklist: false,
+    customDocuments: [],
   },
 }
 
@@ -124,7 +155,36 @@ export const DEFAULT_TRAINING_CONFIG: ProgrammeConfigRecord<TrainingFormConfig> 
     title: 'One-Year Training Programme — Mohammed VI Institute, Morocco',
     instructions:
       'For eligible DHIU Hudawi and Zahrawiyya graduates. Information submitted may be verified by OGEA.',
+    programmes: [
+      {
+        id: 'morocco-m6',
+        title: 'One-Year Training Programme — Mohammed VI Institute, Morocco',
+        instructions:
+          'For eligible DHIU Hudawi and Zahrawiyya graduates. Information submitted may be verified by OGEA.',
+        intakeYear: 2027,
+        maxBatch: 30,
+        isOpen: true,
+      },
+    ],
   },
+}
+
+export function getTrainingProgrammes(
+  rec: ProgrammeConfigRecord<TrainingFormConfig>,
+): TrainingProgrammeItem[] {
+  if (rec.config.programmes && rec.config.programmes.length > 0) {
+    return rec.config.programmes
+  }
+  return [
+    {
+      id: 'morocco-m6',
+      title: rec.config.title,
+      instructions: rec.config.instructions,
+      intakeYear: rec.config.intakeYear,
+      maxBatch: rec.config.maxBatch,
+      isOpen: rec.is_open,
+    },
+  ]
 }
 
 const LOCAL_CONFIG_PREFIX = 'dhiu_programme_config_'

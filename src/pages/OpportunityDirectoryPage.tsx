@@ -14,9 +14,12 @@ import {
 } from 'lucide-react'
 import {
   DEFAULT_EXCHANGE_CONFIG,
+  DEFAULT_TRAINING_CONFIG,
+  getTrainingProgrammes,
   loadProgrammeConfig,
   type ExchangeFormConfig,
   type ProgrammeConfigRecord,
+  type TrainingFormConfig,
 } from '../data/programmeFormsData'
 import { useAuth } from '../features/auth/AuthContext'
 import { supabase } from '../lib/supabase/client'
@@ -63,10 +66,16 @@ export function OpportunityDirectoryPage({
   const [exchangeCfg, setExchangeCfg] = useState<ProgrammeConfigRecord<ExchangeFormConfig>>(
     DEFAULT_EXCHANGE_CONFIG,
   )
+  const [trainingCfg, setTrainingCfg] = useState<ProgrammeConfigRecord<TrainingFormConfig>>(
+    DEFAULT_TRAINING_CONFIG,
+  )
 
   useEffect(() => {
-    if (opportunityType !== 'exchange') return
-    void loadProgrammeConfig('exchange', DEFAULT_EXCHANGE_CONFIG).then(setExchangeCfg)
+    if (opportunityType === 'exchange') {
+      void loadProgrammeConfig('exchange', DEFAULT_EXCHANGE_CONFIG).then(setExchangeCfg)
+    } else if (opportunityType === 'dora') {
+      void loadProgrammeConfig('training', DEFAULT_TRAINING_CONFIG).then(setTrainingCfg)
+    }
   }, [opportunityType])
 
   useEffect(() => {
@@ -289,35 +298,15 @@ export function OpportunityDirectoryPage({
           ))}
         </div>
 
-        {opportunityType === 'dora' && (
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-edu-200 bg-edu-50/60 p-5">
-            <div>
-              <span className="rounded-full bg-edu-600 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
-                Training Programme
-              </span>
-              <h2 className="mt-1.5 font-display text-base font-bold text-slate-900">
-                One-Year Training Programme — Mohammed VI Institute, Morocco
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-600">
-                Common Application for eligible DHIU Hudawi and Zahrawiyya graduates (managed by OGEA).
-              </p>
-            </div>
-            <Link
-              to="/hudawi/training/apply"
-              className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700"
-            >
-              Apply Now
-            </Link>
-          </div>
-        )}
-
         {/* Results Meta + Work Mode + View Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div>
             <p className="font-display text-sm font-bold text-slate-900">
               {opportunityType === 'exchange'
                 ? `Showing ${exchangeCfg.config.universities.length + filtered.length} Academic Exchange Programmes`
-                : `Showing ${filtered.length} ${title} Results`}
+                : opportunityType === 'dora'
+                  ? `Showing ${getTrainingProgrammes(trainingCfg).filter((p) => p.isOpen).length + filtered.length} Programmes`
+                  : `Showing ${filtered.length} ${title} Results`}
             </p>
             <p className="text-[11px] text-slate-400">
               Based on your verified eligibility
@@ -425,11 +414,69 @@ export function OpportunityDirectoryPage({
           </div>
         )}
 
+        {opportunityType === 'dora' && (
+          <div
+            className={
+              viewMode === 'grid'
+                ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'
+                : 'space-y-3'
+            }
+          >
+            {getTrainingProgrammes(trainingCfg)
+              .filter(
+                (p) =>
+                  p.isOpen &&
+                  (!query.trim() ||
+                    p.title.toLowerCase().includes(query.trim().toLowerCase()) ||
+                    p.instructions.toLowerCase().includes(query.trim().toLowerCase())),
+              )
+              .map((prog, idx) => (
+                <Link
+                  key={prog.id}
+                  to={`/hudawi/training/apply?id=${encodeURIComponent(prog.id)}`}
+                  className="flex flex-col justify-between rounded-3xl border border-slate-100 bg-white p-5 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-edu-200 hover:shadow-md"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-slate-500">
+                          OGEA Training Programme
+                        </p>
+                        <h2 className="mt-1 font-display text-base font-bold text-slate-900">
+                          {prog.title}
+                        </h2>
+                      </div>
+                      <span
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl shadow-xs ${
+                          BADGE_COLORS[idx % BADGE_COLORS.length]
+                        }`}
+                      >
+                        <Briefcase className="h-4 w-4" />
+                      </span>
+                    </div>
+                    <p className="mt-2.5 text-xs font-semibold text-edu-600">
+                      Intake {prog.intakeYear} · Batch 1–{prog.maxBatch}
+                    </p>
+                    <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-500">
+                      {prog.instructions}
+                    </p>
+                  </div>
+                  <div className="mt-5 flex items-center justify-between gap-2 pt-2 text-xs">
+                    <span className="rounded-full bg-edu-50 px-3 py-1 text-[11px] font-semibold text-edu-700">
+                      Common Application
+                    </span>
+                    <span className="font-semibold text-edu-600">Apply Now →</span>
+                  </div>
+                </Link>
+              ))}
+          </div>
+        )}
+
         {loading ? (
           <div className="rounded-3xl border border-slate-100 bg-white p-10 text-center text-sm text-slate-500">
             Loading opportunities…
           </div>
-        ) : filtered.length === 0 && opportunityType !== 'exchange' ? (
+        ) : filtered.length === 0 && opportunityType !== 'exchange' && opportunityType !== 'dora' ? (
           <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-12 text-center">
             <p className="font-display text-base font-bold text-slate-900">
               No matching opportunities found

@@ -11,6 +11,7 @@ import {
   DEFAULT_EXCHANGE_CONFIG,
   DEFAULT_IDSP_CONFIG,
   DEFAULT_TRAINING_CONFIG,
+  getTrainingProgrammes,
   loadProgrammeConfig,
   saveProgrammeConfig,
   type ExchangeFormConfig,
@@ -79,6 +80,9 @@ export function AdminOpportunitiesPage() {
   const [newInstitution, setNewInstitution] = useState('')
   const [newDepartment, setNewDepartment] = useState('')
   const [newQuestion, setNewQuestion] = useState('')
+  const [newDocLabel, setNewDocLabel] = useState('')
+  const [newIdspDocLabel, setNewIdspDocLabel] = useState('')
+  const [newTrainingDocLabels, setNewTrainingDocLabels] = useState<Record<string, string>>({})
   const [idspCfg, setIdspCfg] = useState<ProgrammeConfigRecord<IdspFormConfig>>(DEFAULT_IDSP_CONFIG)
   const [trainingCfg, setTrainingCfg] = useState<ProgrammeConfigRecord<TrainingFormConfig>>(
     DEFAULT_TRAINING_CONFIG,
@@ -87,6 +91,7 @@ export function AdminOpportunitiesPage() {
   const [previewFormType, setPreviewFormType] = useState<'exchange' | 'idsp' | 'training' | null>(
     null,
   )
+  const [previewProgrammeId, setPreviewProgrammeId] = useState<string | undefined>(undefined)
   const [editingItem, setEditingItem] = useState<AdminOpportunityRow | null>(null)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
@@ -331,38 +336,50 @@ export function AdminOpportunitiesPage() {
                 </label>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <input
-                  value={exchangeCfg.config.intakeTerm}
-                  onChange={(e) =>
-                    setExchangeCfg((p) => ({ ...p, config: { ...p.config, intakeTerm: e.target.value } }))
-                  }
-                  placeholder="Intake / Academic Term"
-                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-                />
-                <input
-                  value={exchangeCfg.config.duration}
-                  onChange={(e) =>
-                    setExchangeCfg((p) => ({ ...p, config: { ...p.config, duration: e.target.value } }))
-                  }
-                  placeholder="Programme Duration"
-                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-                />
-                <input
-                  value={exchangeCfg.config.deadline}
-                  onChange={(e) =>
-                    setExchangeCfg((p) => ({ ...p, config: { ...p.config, deadline: e.target.value } }))
-                  }
-                  placeholder="Application Deadline (e.g. 30 Sep 2027)"
-                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-                />
-                <input
-                  value={exchangeCfg.config.eligibilityNote}
-                  onChange={(e) =>
-                    setExchangeCfg((p) => ({ ...p, config: { ...p.config, eligibilityNote: e.target.value } }))
-                  }
-                  placeholder="Eligibility Conditions"
-                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-                />
+                <label className="block text-xs font-semibold text-slate-700">
+                  Intake / Academic Term
+                  <input
+                    value={exchangeCfg.config.intakeTerm}
+                    onChange={(e) =>
+                      setExchangeCfg((p) => ({ ...p, config: { ...p.config, intakeTerm: e.target.value } }))
+                    }
+                    placeholder="Intake / Academic Term"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Programme Duration
+                  <input
+                    value={exchangeCfg.config.duration}
+                    onChange={(e) =>
+                      setExchangeCfg((p) => ({ ...p, config: { ...p.config, duration: e.target.value } }))
+                    }
+                    placeholder="Programme Duration"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Application Deadline
+                  <input
+                    value={exchangeCfg.config.deadline}
+                    onChange={(e) =>
+                      setExchangeCfg((p) => ({ ...p, config: { ...p.config, deadline: e.target.value } }))
+                    }
+                    placeholder="Application Deadline (e.g. 30 Sep 2027)"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Eligibility Conditions
+                  <input
+                    value={exchangeCfg.config.eligibilityNote}
+                    onChange={(e) =>
+                      setExchangeCfg((p) => ({ ...p, config: { ...p.config, eligibilityNote: e.target.value } }))
+                    }
+                    placeholder="Eligibility Conditions"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
               </div>
 
               <div className="space-y-2 rounded-2xl bg-slate-50 p-4">
@@ -464,6 +481,69 @@ export function AdminOpportunitiesPage() {
                     className="rounded-full bg-edu-600 px-4 py-1.5 text-xs font-semibold text-white"
                   >
                     Add Question
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2 rounded-2xl bg-slate-50 p-4">
+                <p className="text-xs font-bold text-slate-800">
+                  Custom Required Document Uploads
+                </p>
+                {(exchangeCfg.config.customDocuments ?? []).map((docItem) => (
+                  <div key={docItem.id} className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-xs">
+                    <span>
+                      {docItem.label} <span className="text-slate-400">({docItem.hint})</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExchangeCfg((p) => ({
+                          ...p,
+                          config: {
+                            ...p.config,
+                            customDocuments: (p.config.customDocuments ?? []).filter(
+                              (x) => x.id !== docItem.id,
+                            ),
+                          },
+                        }))
+                      }
+                      className="text-red-500 hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+                <div className="flex gap-2">
+                  <input
+                    value={newDocLabel}
+                    onChange={(e) => setNewDocLabel(e.target.value)}
+                    placeholder="Add extra required document (e.g. Passport Copy)..."
+                    className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newDocLabel.trim()) return
+                      setExchangeCfg((p) => ({
+                        ...p,
+                        config: {
+                          ...p.config,
+                          customDocuments: [
+                            ...(p.config.customDocuments ?? []),
+                            {
+                              id: crypto.randomUUID(),
+                              label: newDocLabel.trim(),
+                              hint: 'PDF/Image, max 9 MB',
+                              required: true,
+                            },
+                          ],
+                        },
+                      }))
+                      setNewDocLabel('')
+                    }}
+                    className="rounded-full bg-edu-600 px-4 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Add Document
                   </button>
                 </div>
               </div>
@@ -625,43 +705,180 @@ export function AdminOpportunitiesPage() {
                 </label>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <input
-                  value={idspCfg.config.cycle}
-                  onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, cycle: e.target.value } }))}
-                  placeholder="Application Cycle / Intake"
-                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-                />
-                <input
-                  value={idspCfg.config.openingDate}
-                  onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, openingDate: e.target.value } }))}
-                  placeholder="Opening Date"
-                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-                />
-                <input
-                  value={idspCfg.config.closingDate}
-                  onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, closingDate: e.target.value } }))}
-                  placeholder="Closing Date & Time"
-                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-                />
-                <input
-                  value={idspCfg.config.circularUrl}
-                  onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, circularUrl: e.target.value } }))}
-                  placeholder="IDSEP Circular URL"
-                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-                />
-                <input
-                  value={idspCfg.config.departmentListUrl}
-                  onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, departmentListUrl: e.target.value } }))}
-                  placeholder="DH UG Department List URL"
-                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-                />
-                <input
-                  value={idspCfg.config.closedMessage}
-                  onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, closedMessage: e.target.value } }))}
-                  placeholder="Message when closed"
-                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-                />
+                <label className="block text-xs font-semibold text-slate-700">
+                  Application Cycle / Intake
+                  <input
+                    value={idspCfg.config.cycle}
+                    onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, cycle: e.target.value } }))}
+                    placeholder="Application Cycle / Intake"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Opening Date
+                  <input
+                    value={idspCfg.config.openingDate}
+                    onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, openingDate: e.target.value } }))}
+                    placeholder="Opening Date"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Closing Date &amp; Time
+                  <input
+                    value={idspCfg.config.closingDate}
+                    onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, closingDate: e.target.value } }))}
+                    placeholder="Closing Date & Time"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">
+                  IDSEP Circular URL
+                  <input
+                    value={idspCfg.config.circularUrl}
+                    onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, circularUrl: e.target.value } }))}
+                    placeholder="IDSEP Circular URL"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">
+                  DH UG Department List URL
+                  <input
+                    value={idspCfg.config.departmentListUrl}
+                    onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, departmentListUrl: e.target.value } }))}
+                    placeholder="DH UG Department List URL"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Closed Message
+                  <input
+                    value={idspCfg.config.closedMessage}
+                    onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, closedMessage: e.target.value } }))}
+                    placeholder="Message when closed"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
               </div>
+              <div className="space-y-3 rounded-2xl bg-slate-50 p-4">
+                <p className="text-xs font-bold text-slate-800">
+                  IDSEP Upload Sections Configuration (Section 3 &amp; Section 5)
+                </p>
+                <div className="grid gap-2 text-xs text-slate-700 sm:grid-cols-2">
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(idspCfg.config.requirePrevYearMarklist)}
+                      onChange={(e) =>
+                        setIdspCfg((p) => ({
+                          ...p,
+                          config: { ...p.config, requirePrevYearMarklist: e.target.checked },
+                        }))
+                      }
+                    />
+                    Section 3: Previous Year Mark List (Required)
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(idspCfg.config.requirePrevSemMarklist)}
+                      onChange={(e) =>
+                        setIdspCfg((p) => ({
+                          ...p,
+                          config: { ...p.config, requirePrevSemMarklist: e.target.checked },
+                        }))
+                      }
+                    />
+                    Section 3: Previous Semester Mark List (Required)
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(idspCfg.config.requireNoc)}
+                      onChange={(e) =>
+                        setIdspCfg((p) => ({
+                          ...p,
+                          config: { ...p.config, requireNoc: e.target.checked },
+                        }))
+                      }
+                    />
+                    Section 5: No Objection Certificate / NOC (Required)
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(idspCfg.config.requireLastSemMarklist)}
+                      onChange={(e) =>
+                        setIdspCfg((p) => ({
+                          ...p,
+                          config: { ...p.config, requireLastSemMarklist: e.target.checked },
+                        }))
+                      }
+                    />
+                    Section 5: Last Semester Marklist (Required)
+                  </label>
+                </div>
+
+                {(idspCfg.config.customDocuments ?? []).map((docItem) => (
+                  <div key={docItem.id} className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-xs">
+                    <span>
+                      {docItem.label} <span className="text-slate-400">({docItem.hint})</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setIdspCfg((p) => ({
+                          ...p,
+                          config: {
+                            ...p.config,
+                            customDocuments: (p.config.customDocuments ?? []).filter(
+                              (x) => x.id !== docItem.id,
+                            ),
+                          },
+                        }))
+                      }
+                      className="text-red-500 hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+                <div className="flex gap-2">
+                  <input
+                    value={newIdspDocLabel}
+                    onChange={(e) => setNewIdspDocLabel(e.target.value)}
+                    placeholder="Add extra Section 5 document upload (e.g. Bonafide Certificate)..."
+                    className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newIdspDocLabel.trim()) return
+                      setIdspCfg((p) => ({
+                        ...p,
+                        config: {
+                          ...p.config,
+                          customDocuments: [
+                            ...(p.config.customDocuments ?? []),
+                            {
+                              id: crypto.randomUUID(),
+                              label: newIdspDocLabel.trim(),
+                              hint: 'PDF, max 9 MB',
+                              required: true,
+                              pdfOnly: true,
+                            },
+                          ],
+                        },
+                      }))
+                      setNewIdspDocLabel('')
+                    }}
+                    className="rounded-full bg-edu-600 px-4 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Add Document
+                  </button>
+                </div>
+              </div>
+
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -691,90 +908,235 @@ export function AdminOpportunitiesPage() {
             </div>
           )}
 
-          {addCategory === 'training' && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-slate-600">
-                  Configure the <strong>One-Year Training Programme (Morocco)</strong> Common Application (`/training-programme/apply`).
-                </p>
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={trainingCfg.is_open}
-                    onChange={(e) => setTrainingCfg((p) => ({ ...p, is_open: e.target.checked }))}
-                  />
-                  Accepting Applications
-                </label>
+          {addCategory === 'training' && (() => {
+            const list = getTrainingProgrammes(trainingCfg)
+            const updateItem = (
+              id: string,
+              patch: Partial<(typeof list)[number]>,
+            ) => {
+              const nextList = list.map((p) => (p.id === id ? { ...p, ...patch } : p))
+              const first = nextList[0]
+              setTrainingCfg((prev) => ({
+                ...prev,
+                is_open: first ? first.isOpen : prev.is_open,
+                config: {
+                  ...prev.config,
+                  title: first ? first.title : prev.config.title,
+                  instructions: first ? first.instructions : prev.config.instructions,
+                  intakeYear: first ? first.intakeYear : prev.config.intakeYear,
+                  maxBatch: first ? first.maxBatch : prev.config.maxBatch,
+                  programmes: nextList,
+                },
+              }))
+            }
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-slate-600">
+                    Manage <strong>Training Programmes</strong> (Common Application with Intake Year, Max Batch, Name &amp; Instructions).
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextList = [
+                        ...list,
+                        {
+                          id: `tp-${crypto.randomUUID().slice(0, 6)}`,
+                          title: 'New Training Programme',
+                          instructions:
+                            'Complete all mandatory fields carefully. Information submitted may be verified by OGEA.',
+                          intakeYear: 2027,
+                          maxBatch: 30,
+                          isOpen: true,
+                        },
+                      ]
+                      setTrainingCfg((prev) => ({
+                        ...prev,
+                        config: { ...prev.config, programmes: nextList },
+                      }))
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Training Programme
+                  </button>
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-2">
+                  {list.map((prog, idx) => (
+                    <div
+                      key={prog.id}
+                      className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-edu-700">
+                          Programme #{idx + 1}
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                            <input
+                              type="checkbox"
+                              checked={prog.isOpen}
+                              onChange={(e) => updateItem(prog.id, { isOpen: e.target.checked })}
+                            />
+                            Open
+                          </label>
+                          {list.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextList = list.filter((x) => x.id !== prog.id)
+                                setTrainingCfg((prev) => ({
+                                  ...prev,
+                                  config: { ...prev.config, programmes: nextList },
+                                }))
+                              }}
+                              className="text-xs font-semibold text-red-600 hover:underline"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Programme Name *
+                        <input
+                          value={prog.title}
+                          onChange={(e) => updateItem(prog.id, { title: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal"
+                        />
+                      </label>
+
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Intake Year
+                          <input
+                            type="number"
+                            value={prog.intakeYear}
+                            onChange={(e) =>
+                              updateItem(prog.id, { intakeYear: Number(e.target.value) || 2027 })
+                            }
+                            className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal"
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Max Batch (1 – {prog.maxBatch})
+                          <input
+                            type="number"
+                            min={1}
+                            max={60}
+                            value={prog.maxBatch}
+                            onChange={(e) =>
+                              updateItem(prog.id, { maxBatch: Number(e.target.value) || 30 })
+                            }
+                            className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal"
+                          />
+                        </label>
+                      </div>
+
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Instructions
+                        <textarea
+                          rows={2}
+                          value={prog.instructions}
+                          onChange={(e) => updateItem(prog.id, { instructions: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-normal"
+                        />
+                      </label>
+
+                      <div className="space-y-1.5 rounded-xl bg-white p-3">
+                        <p className="text-[11px] font-bold text-slate-700">
+                          Extra PDF / Document Uploads
+                        </p>
+                        {(prog.customDocuments ?? []).map((docItem) => (
+                          <div key={docItem.id} className="flex items-center justify-between gap-2 text-[11px]">
+                            <span>{docItem.label}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateItem(prog.id, {
+                                  customDocuments: (prog.customDocuments ?? []).filter(
+                                    (x) => x.id !== docItem.id,
+                                  ),
+                                })
+                              }
+                              className="text-red-500 hover:underline"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        ))}
+                        <div className="flex gap-1.5">
+                          <input
+                            value={newTrainingDocLabels[prog.id] ?? ''}
+                            onChange={(e) =>
+                              setNewTrainingDocLabels((p) => ({ ...p, [prog.id]: e.target.value }))
+                            }
+                            placeholder="Add PDF upload field (e.g. Recommendation PDF)..."
+                            className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const lbl = (newTrainingDocLabels[prog.id] ?? '').trim()
+                              if (!lbl) return
+                              updateItem(prog.id, {
+                                customDocuments: [
+                                  ...(prog.customDocuments ?? []),
+                                  {
+                                    id: crypto.randomUUID(),
+                                    label: lbl,
+                                    hint: 'PDF, max 9 MB',
+                                    required: true,
+                                    pdfOnly: true,
+                                  },
+                                ],
+                              })
+                              setNewTrainingDocLabels((p) => ({ ...p, [prog.id]: '' }))
+                            }}
+                            className="rounded-full bg-edu-600 px-3 py-1 text-[11px] font-semibold text-white"
+                          >
+                            Add PDF
+                          </button>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewProgrammeId(prog.id)
+                          setPreviewFormType('training')
+                        }}
+                        className="rounded-full border border-edu-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-50"
+                      >
+                        Preview Form
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={savingCfg}
+                    onClick={async () => {
+                      setSavingCfg(true)
+                      const err = await saveProgrammeConfig('training', trainingCfg)
+                      if (err) setError(err)
+                      else setMessage('Training Programme configuration saved.')
+                      setSavingCfg(false)
+                    }}
+                    className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
+                  >
+                    {savingCfg ? 'Saving…' : 'Save Training Programme Settings'}
+                  </button>
+                  <button type="button" onClick={() => setShowAdd(false)} className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">
+                    Close
+                  </button>
+                </div>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block text-xs font-semibold text-slate-700">
-                  Intake Year (e.g. 2027)
-                  <input
-                    type="number"
-                    value={trainingCfg.config.intakeYear}
-                    onChange={(e) =>
-                      setTrainingCfg((p) => ({ ...p, config: { ...p.config, intakeYear: Number(e.target.value) || 2027 } }))
-                    }
-                    placeholder="Intake Year (e.g. 2027)"
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
-                  />
-                </label>
-                <label className="block text-xs font-semibold text-slate-700">
-                  Max Batch Number (Batch 1 – {trainingCfg.config.maxBatch})
-                  <input
-                    type="number"
-                    min={1}
-                    max={60}
-                    value={trainingCfg.config.maxBatch}
-                    onChange={(e) =>
-                      setTrainingCfg((p) => ({ ...p, config: { ...p.config, maxBatch: Number(e.target.value) || 30 } }))
-                    }
-                    placeholder="Max Batch Number (e.g. 30)"
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
-                  />
-                </label>
-              </div>
-              <input
-                value={trainingCfg.config.title}
-                onChange={(e) => setTrainingCfg((p) => ({ ...p, config: { ...p.config, title: e.target.value } }))}
-                placeholder="Programme Title"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-              />
-              <textarea
-                rows={2}
-                value={trainingCfg.config.instructions}
-                onChange={(e) => setTrainingCfg((p) => ({ ...p, config: { ...p.config, instructions: e.target.value } }))}
-                placeholder="Applicant Instructions"
-                className="w-full rounded-xl border border-slate-200 p-3 text-sm"
-              />
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={savingCfg}
-                  onClick={async () => {
-                    setSavingCfg(true)
-                    const err = await saveProgrammeConfig('training', trainingCfg)
-                    if (err) setError(err)
-                    else setMessage('Training Programme configuration saved.')
-                    setSavingCfg(false)
-                  }}
-                  className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
-                >
-                  {savingCfg ? 'Saving…' : 'Save Training Programme Settings'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewFormType('training')}
-                  className="rounded-full border border-edu-200 bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100"
-                >
-                  Preview Form
-                </button>
-                <button type="button" onClick={() => setShowAdd(false)} className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">
-                  Close
-                </button>
-              </div>
-            </div>
-          )}
+            )
+          })()}
         </div>
       )}
 
@@ -1016,8 +1378,10 @@ export function AdminOpportunitiesPage() {
               </button>
             </div>
             {previewFormType === 'exchange' && <ExchangeApplicationPage />}
-            {previewFormType === 'idsp' && <IdspApplicationPage />}
-            {previewFormType === 'training' && <TrainingProgrammeApplicationPage />}
+            {previewFormType === 'idsp' && <IdspApplicationPage previewMode />}
+            {previewFormType === 'training' && (
+              <TrainingProgrammeApplicationPage programmeId={previewProgrammeId} />
+            )}
           </div>
         </div>
       )}

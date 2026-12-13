@@ -18,7 +18,7 @@ interface UploadedMeta {
   fileSize: number
 }
 
-export function IdspApplicationPage() {
+export function IdspApplicationPage({ previewMode = false }: { previewMode?: boolean } = {}) {
   const { session, profile } = useAuth()
   const [cfgRecord, setCfgRecord] = useState<ProgrammeConfigRecord<IdspFormConfig>>(
     DEFAULT_IDSP_CONFIG,
@@ -59,6 +59,7 @@ export function IdspApplicationPage() {
   const [nocFile, setNocFile] = useState<UploadedMeta | null>(null)
   const [lastSemMarklist, setLastSemMarklist] = useState<UploadedMeta | null>(null)
   const [sopFile, setSopFile] = useState<UploadedMeta | null>(null)
+  const [customDocs, setCustomDocs] = useState<Record<string, UploadedMeta | null>>({})
   const [selfDeclared, setSelfDeclared] = useState(false)
 
   const [submitting, setSubmitting] = useState(false)
@@ -113,6 +114,14 @@ export function IdspApplicationPage() {
         setError('Complete Home Institution, Department, valid Percentage (0–100), and Achievements.')
         return false
       }
+      if (cfgRecord.config.requirePrevYearMarklist && !prevYearMarklist) {
+        setError('Previous Year Mark List upload is required.')
+        return false
+      }
+      if (cfgRecord.config.requirePrevSemMarklist && !prevSemMarklist) {
+        setError('Previous Semester Mark List upload is required.')
+        return false
+      }
     }
     if (step === 4 && targetStep > 4) {
       if (!pref1 || !pref2 || !pref3 || !preferredDept || !allocationFlexibility) {
@@ -133,6 +142,21 @@ export function IdspApplicationPage() {
       }
     }
     if (step === 5 && targetStep > 5) {
+      if (cfgRecord.config.requireNoc && !nocFile) {
+        setError('No Objection Certificate (NOC) PDF upload is required.')
+        return false
+      }
+      if (cfgRecord.config.requireLastSemMarklist && !lastSemMarklist) {
+        setError('Last Semester Marklist upload is required.')
+        return false
+      }
+      const missingCustom = (cfgRecord.config.customDocuments ?? []).find(
+        (d) => d.required && !customDocs[d.id],
+      )
+      if (missingCustom) {
+        setError(`Please upload required document: ${missingCustom.label}.`)
+        return false
+      }
       if (!sopFile || !selfDeclared) {
         setError('Statement of Purpose (SOP) PDF and Self-Declaration are required.')
         return false
@@ -142,7 +166,7 @@ export function IdspApplicationPage() {
   }
 
   function goToStep(next: 1 | 2 | 3 | 4 | 5 | 6) {
-    if (next > step && !validateStep(next)) return
+    if (!previewMode && next > step && !validateStep(next)) return
     setStep(next)
   }
 
@@ -194,6 +218,10 @@ export function IdspApplicationPage() {
           { label: 'No Objection Certificate (NOC)', value: nocFile?.fileName ?? '—' },
           { label: 'Last Semester Marklist', value: lastSemMarklist?.fileName ?? '—' },
           { label: 'Statement of Purpose (SOP)', value: sopFile?.fileName ?? '—' },
+          ...(cfgRecord.config.customDocuments ?? []).map((d) => ({
+            label: d.label,
+            value: customDocs[d.id]?.fileName ?? '—',
+          })),
           { label: 'Self Declaration', value: selfDeclared ? 'Confirmed' : 'No' },
         ],
       },
@@ -231,7 +259,7 @@ export function IdspApplicationPage() {
         motivationPdf: motivationMode === 'pdf' ? motivationPdf : null,
         allocationFlexibility,
       },
-      documents: { nocFile, lastSemMarklist, sopFile },
+      documents: { nocFile, lastSemMarklist, sopFile, customDocs },
       selfDeclared,
     }
 
@@ -517,7 +545,9 @@ export function IdspApplicationPage() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="rounded-2xl border border-slate-200 p-4">
-              <p className="text-xs font-bold text-slate-900">Upload Your Previous Year Mark List</p>
+              <p className="text-xs font-bold text-slate-900">
+                Upload Your Previous Year Mark List {cfgRecord.config.requirePrevYearMarklist ? '*' : ''}
+              </p>
               <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700">
                 <Upload className="h-3.5 w-3.5" />
                 {prevYearMarklist ? 'Replace' : 'Upload'}
@@ -535,7 +565,9 @@ export function IdspApplicationPage() {
               )}
             </div>
             <div className="rounded-2xl border border-slate-200 p-4">
-              <p className="text-xs font-bold text-slate-900">Upload Your Previous Semester Mark List</p>
+              <p className="text-xs font-bold text-slate-900">
+                Upload Your Previous Semester Mark List {cfgRecord.config.requirePrevSemMarklist ? '*' : ''}
+              </p>
               <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700">
                 <Upload className="h-3.5 w-3.5" />
                 {prevSemMarklist ? 'Replace' : 'Upload'}
@@ -704,7 +736,9 @@ export function IdspApplicationPage() {
           </h2>
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-2xl border border-slate-200 p-4">
-              <p className="text-xs font-bold text-slate-900">No Objection Certificate (PDF)</p>
+              <p className="text-xs font-bold text-slate-900">
+                No Objection Certificate (PDF) {cfgRecord.config.requireNoc ? '*' : ''}
+              </p>
               <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700">
                 <Upload className="h-3.5 w-3.5" />
                 {nocFile ? 'Replace' : 'Upload'}
@@ -718,7 +752,9 @@ export function IdspApplicationPage() {
               {nocFile && <p className="mt-1.5 truncate text-[11px] text-emerald-700">✓ {nocFile.fileName}</p>}
             </div>
             <div className="rounded-2xl border border-slate-200 p-4">
-              <p className="text-xs font-bold text-slate-900">Last Semester Marklist</p>
+              <p className="text-xs font-bold text-slate-900">
+                Last Semester Marklist {cfgRecord.config.requireLastSemMarklist ? '*' : ''}
+              </p>
               <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700">
                 <Upload className="h-3.5 w-3.5" />
                 {lastSemMarklist ? 'Replace' : 'Upload'}
@@ -745,6 +781,37 @@ export function IdspApplicationPage() {
               </label>
               {sopFile && <p className="mt-1.5 truncate text-[11px] text-emerald-700">✓ {sopFile.fileName}</p>}
             </div>
+            {(cfgRecord.config.customDocuments ?? []).map((docItem) => {
+              const val = customDocs[docItem.id] ?? null
+              return (
+                <div key={docItem.id} className="rounded-2xl border border-slate-200 p-4">
+                  <p className="text-xs font-bold text-slate-900">
+                    {docItem.label} {docItem.required ? '*' : ''}
+                  </p>
+                  <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700">
+                    <Upload className="h-3.5 w-3.5" />
+                    {val ? 'Replace' : 'Upload'}
+                    <input
+                      type="file"
+                      accept={docItem.pdfOnly ? 'application/pdf' : '.pdf,image/png,image/jpeg'}
+                      className="hidden"
+                      onChange={(e) =>
+                        pickFile(
+                          e.target.files?.[0] ?? null,
+                          (meta) => setCustomDocs((p) => ({ ...p, [docItem.id]: meta })),
+                          Boolean(docItem.pdfOnly),
+                        )
+                      }
+                    />
+                  </label>
+                  {val && (
+                    <p className="mt-1.5 truncate text-[11px] text-emerald-700">
+                      ✓ {val.fileName}
+                    </p>
+                  )}
+                </div>
+              )
+            })}
           </div>
 
           <label className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-700">
@@ -812,11 +879,15 @@ export function IdspApplicationPage() {
         ) : (
           <button
             type="button"
-            disabled={submitting}
+            disabled={submitting || previewMode}
             onClick={() => void handleFinalSubmit()}
             className="rounded-full bg-emerald-600 px-6 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
           >
-            {submitting ? 'Submitting…' : 'Confirm & Submit IDSEP Application'}
+            {previewMode
+              ? 'Preview Mode (Submit Disabled)'
+              : submitting
+                ? 'Submitting…'
+                : 'Confirm & Submit IDSEP Application'}
           </button>
         )}
       </div>

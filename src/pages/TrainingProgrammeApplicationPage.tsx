@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Download, FileText, ShieldCheck, Upload } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthContext'
 import { supabase } from '../lib/supabase/client'
 import {
   DEFAULT_TRAINING_CONFIG,
+  getTrainingProgrammes,
   loadProgrammeConfig,
   type ProgrammeConfigRecord,
   type TrainingFormConfig,
@@ -19,26 +20,38 @@ interface UploadedDocInfo {
   mimeType: string
 }
 
-export function TrainingProgrammeApplicationPage() {
+export function TrainingProgrammeApplicationPage({
+  programmeId: propProgrammeId,
+}: {
+  programmeId?: string
+} = {}) {
   const { session, profile } = useAuth()
+  const [searchParams] = useSearchParams()
+  const targetId = propProgrammeId ?? searchParams.get('id') ?? ''
   const [cfgRecord, setCfgRecord] = useState<ProgrammeConfigRecord<TrainingFormConfig>>(
     DEFAULT_TRAINING_CONFIG,
   )
   const [intakeYear, setIntakeYear] = useState<number>(2027)
 
+  const programmes = getTrainingProgrammes(cfgRecord)
+  const activeProgramme =
+    programmes.find((p) => p.id === targetId) ?? programmes[0]
+
   useEffect(() => {
     void loadProgrammeConfig('training', DEFAULT_TRAINING_CONFIG).then((rec) => {
       setCfgRecord(rec)
-      setIntakeYear(rec.config.intakeYear)
+      const list = getTrainingProgrammes(rec)
+      const matched = list.find((p) => p.id === targetId) ?? list[0]
+      setIntakeYear(matched.intakeYear)
     })
-  }, [])
+  }, [targetId])
 
   const BATCH_OPTIONS = Array.from(
-    { length: Math.max(1, cfgRecord.config.maxBatch || 30) },
+    { length: Math.max(1, activeProgramme.maxBatch || 30) },
     (_, i) => `Batch ${i + 1}`,
   )
   const intakeYearOptions = Array.from(
-    new Set([cfgRecord.config.intakeYear, ...INTAKE_YEARS]),
+    new Set([activeProgramme.intakeYear, ...INTAKE_YEARS]),
   ).sort((a, b) => a - b)
 
   // Section 2: Personal Details
@@ -74,6 +87,7 @@ export function TrainingProgrammeApplicationPage() {
   const [photoDoc, setPhotoDoc] = useState<UploadedDocInfo | null>(null)
   const [arabicCvDoc, setArabicCvDoc] = useState<UploadedDocInfo | null>(null)
   const [marklistDoc, setMarklistDoc] = useState<UploadedDocInfo | null>(null)
+  const [customDocs, setCustomDocs] = useState<Record<string, UploadedDocInfo | null>>({})
 
   // Declaration
   const [agreed, setAgreed] = useState(false)
@@ -123,16 +137,20 @@ export function TrainingProgrammeApplicationPage() {
       setError('Please upload all three required documents (Photograph, Arabic CV, and Academic Marklist).')
       return
     }
+    const missingCustom = (activeProgramme.customDocuments ?? []).find(
+      (d) => d.required && !customDocs[d.id],
+    )
+    if (missingCustom) {
+      setError(`Please upload required document: ${missingCustom.label}.`)
+      return
+    }
     if (!agreed) {
       setError('Please read and agree to the Applicant Declaration.')
       return
     }
 
     setSubmitting(true)
-    const refNumber = `DHIU-M6-${intakeYear}-${Math.random()
-      .toString(36)
-      .substring(2, 6)
-      .toUpperCase()}`
+    const refNumber = `DHIU-M6-${intakeYear}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`
 
     const formData = {
       intakeYear,
@@ -157,6 +175,7 @@ export function TrainingProgrammeApplicationPage() {
         marklist: marklistDoc,
         marklistLabel:
           dhiuProgramme === 'Hudawi' ? 'DHIU PG Marklist' : 'Zahrawiyya Degree Marklist',
+        customDocs,
       },
       declaration: { agreed, declarationName, declarationDate, signature },
     }
@@ -238,6 +257,10 @@ export function TrainingProgrammeApplicationPage() {
                       { label: 'Photograph', value: photoDoc?.fileName ?? '—' },
                       { label: 'Arabic CV', value: arabicCvDoc?.fileName ?? '—' },
                       { label: 'Marklist', value: marklistDoc?.fileName ?? '—' },
+                      ...(activeProgramme.customDocuments ?? []).map((d) => ({
+                        label: d.label,
+                        value: customDocs[d.id]?.fileName ?? '—',
+                      })),
                     ],
                   },
                 ],
@@ -259,10 +282,10 @@ export function TrainingProgrammeApplicationPage() {
     )
   }
 
-  if (!cfgRecord.is_open) {
+  if (!activeProgramme.isOpen) {
     return (
       <div className="mx-auto max-w-3xl rounded-3xl border border-amber-200 bg-amber-50 p-8 text-sm text-amber-900">
-        <h1 className="font-display text-xl font-bold">{cfgRecord.config.title}</h1>
+        <h1 className="font-display text-xl font-bold">{activeProgramme.title}</h1>
         <p className="mt-2">
           Applications for this programme are currently closed by OGEA.
         </p>
@@ -278,10 +301,10 @@ export function TrainingProgrammeApplicationPage() {
           Darul Huda Islamic University · Common Application
         </p>
         <h1 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">
-          {cfgRecord.config.title}
+          {activeProgramme.title}
         </h1>
         <p className="mt-2 text-sm text-edu-100">
-          {cfgRecord.config.instructions}
+          {activeProgramme.instructions}
         </p>
       </div>
 
@@ -674,6 +697,52 @@ export function TrainingProgrammeApplicationPage() {
                 </p>
               )}
             </div>
+            {(activeProgramme.customDocuments ?? []).map((docItem, idx) => {
+              const val = customDocs[docItem.id] ?? null
+              return (
+                <div key={docItem.id} className="rounded-2xl border border-slate-200 p-4">
+                  <p className="text-xs font-bold text-slate-900">
+                    {idx + 4}. {docItem.label} {docItem.required ? '*' : ''}
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-500">{docItem.hint}</p>
+                  <label className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100">
+                    <Upload className="h-3.5 w-3.5" />
+                    {val ? 'Replace PDF' : 'Upload PDF'}
+                    <input
+                      type="file"
+                      accept={docItem.pdfOnly ? 'application/pdf' : 'application/pdf,image/png,image/jpeg'}
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] ?? null
+                        if (!file) return
+                        setError('')
+                        if (file.size > 9 * 1024 * 1024) {
+                          setError(`${file.name} exceeds 9 MB limit.`)
+                          return
+                        }
+                        if (docItem.pdfOnly && file.type !== 'application/pdf') {
+                          setError(`${docItem.label} must be a PDF file.`)
+                          return
+                        }
+                        setCustomDocs((p) => ({
+                          ...p,
+                          [docItem.id]: {
+                            fileName: file.name,
+                            fileSize: file.size,
+                            mimeType: file.type,
+                          },
+                        }))
+                      }}
+                    />
+                  </label>
+                  {val && (
+                    <p className="mt-2 truncate text-[11px] font-medium text-emerald-700">
+                      ✓ {val.fileName}
+                    </p>
+                  )}
+                </div>
+              )
+            })}
           </div>
         </section>
 

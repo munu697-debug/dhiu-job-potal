@@ -61,6 +61,7 @@ export function ExchangeApplicationPage() {
   const [recLetter, setRecLetter] = useState<UploadedMeta | null>(null)
   const [marklist, setMarklist] = useState<UploadedMeta | null>(null)
   const [sop, setSop] = useState<UploadedMeta | null>(null)
+  const [customDocs, setCustomDocs] = useState<Record<string, UploadedMeta | null>>({})
 
   // 5. Additional Questions
   const [motivation, setMotivation] = useState('')
@@ -167,6 +168,10 @@ export function ExchangeApplicationPage() {
           { label: 'Recommendation Letter', value: recLetter?.fileName ?? '—' },
           { label: 'Last Semester Marklist', value: marklist?.fileName ?? '—' },
           { label: 'Statement of Purpose (SOP)', value: sop?.fileName ?? '—' },
+          ...(cfgRecord.config.customDocuments ?? []).map((d) => ({
+            label: d.label,
+            value: customDocs[d.id]?.fileName ?? '—',
+          })),
         ],
       },
       {
@@ -206,6 +211,13 @@ export function ExchangeApplicationPage() {
       setError('Please upload all five required documents.')
       return
     }
+    const missingCustomDoc = (cfgRecord.config.customDocuments ?? []).find(
+      (d) => d.required && !customDocs[d.id],
+    )
+    if (missingCustomDoc) {
+      setError(`Please upload required document: ${missingCustomDoc.label}.`)
+      return
+    }
     if (!agreed) {
       setError('Please read and agree to the Applicant Declaration.')
       return
@@ -243,7 +255,7 @@ export function ExchangeApplicationPage() {
         willingToTravel,
         travelExplanation,
       },
-      documents: { photo, noc, recLetter, marklist, sop },
+      documents: { photo, noc, recLetter, marklist, sop, customDocs },
       questions: {
         motivation,
         prevExchange,
@@ -688,6 +700,38 @@ export function ExchangeApplicationPage() {
                 )}
               </div>
             ))}
+            {(cfgRecord.config.customDocuments ?? []).map((docItem, idx) => {
+              const val = customDocs[docItem.id] ?? null
+              return (
+                <div key={docItem.id} className="rounded-2xl border border-slate-200 p-4">
+                  <p className="text-xs font-bold text-slate-900">
+                    {idx + 6}. {docItem.label} {docItem.required ? '*' : ''}
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-500">{docItem.hint}</p>
+                  <label className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100">
+                    <Upload className="h-3.5 w-3.5" />
+                    {val ? 'Replace' : 'Upload'}
+                    <input
+                      type="file"
+                      accept=".pdf,image/*"
+                      className="hidden"
+                      onChange={(e) =>
+                        pickFile(
+                          e.target.files?.[0] ?? null,
+                          (meta) => setCustomDocs((p) => ({ ...p, [docItem.id]: meta })),
+                          9,
+                        )
+                      }
+                    />
+                  </label>
+                  {val && (
+                    <p className="mt-2 truncate text-[11px] font-medium text-emerald-700">
+                      ✓ {val.fileName}
+                    </p>
+                  )}
+                </div>
+              )
+            })}
           </div>
         </section>
 
