@@ -7,6 +7,8 @@ import {
   Clock,
   Download,
   FileSpreadsheet,
+  LayoutGrid,
+  List,
   Plus,
   ShieldAlert,
   Trash2,
@@ -105,6 +107,7 @@ export function AdminInstitutionsPage() {
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [showAdd, setShowAdd] = useState(false)
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [addMode, setAddMode] = useState<'single' | 'excel'>('single')
   const [creating, setCreating] = useState(false)
   const [excelRows, setExcelRows] = useState<BulkInstitutionRow[]>([])
@@ -416,7 +419,7 @@ export function AdminInstitutionsPage() {
               </div>
             </form>
           ) : (
-            <div className="space-y-4">
+            <div className={viewMode === 'grid' ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'space-y-4'}>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-edu-200 bg-edu-50/40 p-4">
                 <div>
                   <p className="text-xs font-semibold text-slate-800">
@@ -542,28 +545,53 @@ export function AdminInstitutionsPage() {
         </div>
       )}
 
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap gap-2">
-        {FILTER_TABS.map((tab) => {
-          const count =
-            tab === 'all'
-              ? items.length
-              : items.filter((i) => i.verification_status === tab).length
-          return (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setFilter(tab)}
-              className={`rounded-full px-4 py-2 text-xs font-semibold capitalize transition-colors ${
-                filter === tab
-                  ? 'bg-edu-600 text-white'
-                  : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              {tab} ({count})
-            </button>
-          )
-        })}
+      {/* Filter Tabs & View Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {FILTER_TABS.map((tab) => {
+            const count =
+              tab === 'all'
+                ? items.length
+                : items.filter((i) => i.verification_status === tab).length
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setFilter(tab)}
+                className={`rounded-full px-4 py-2 text-xs font-semibold capitalize transition-colors ${
+                  filter === tab
+                    ? 'bg-edu-600 text-white'
+                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {tab} ({count})
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="inline-flex items-center rounded-full border border-slate-200 bg-white p-1">
+          <button
+            type="button"
+            onClick={() => setViewMode('list')}
+            aria-label="List view"
+            className={`rounded-full p-1.5 transition-colors ${
+              viewMode === 'list' ? 'bg-edu-600 text-white' : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <List className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('grid')}
+            aria-label="Grid view"
+            className={`rounded-full p-1.5 transition-colors ${
+              viewMode === 'grid' ? 'bg-edu-600 text-white' : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -586,7 +614,7 @@ export function AdminInstitutionsPage() {
           No institutions found in this category.
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className={viewMode === 'grid' ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'space-y-4'}>
           {visible.map((inst) => (
             <article
               key={inst.id}

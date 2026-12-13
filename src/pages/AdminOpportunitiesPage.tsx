@@ -1,9 +1,20 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
-import { Briefcase, CheckCircle2, Clock, Plus, XCircle } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Briefcase, CheckCircle2, Clock, Plus, Trash2, XCircle } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import { OPPORTUNITY_TYPE_LABELS } from '../lib/permissions/eligibility'
 import type { OpportunityStatus, OpportunityType } from '../types/opportunity'
+import {
+  DEFAULT_EXCHANGE_CONFIG,
+  DEFAULT_IDSP_CONFIG,
+  DEFAULT_TRAINING_CONFIG,
+  loadProgrammeConfig,
+  saveProgrammeConfig,
+  type ExchangeFormConfig,
+  type IdspFormConfig,
+  type ProgrammeConfigRecord,
+  type TrainingFormConfig,
+} from '../data/programmeFormsData'
 
 interface AdminOpportunityRow {
   id: string
@@ -33,9 +44,43 @@ export function AdminOpportunitiesPage() {
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [showAdd, setShowAdd] = useState(false)
-  const [selectedType, setSelectedType] = useState('job')
-  const [applicationTemplate, setApplicationTemplate] = useState<'standard' | 'morocco_training'>('standard')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const showAdd = searchParams.get('add') === '1'
+  const rawCat = searchParams.get('type')
+  const addCategory: 'job' | 'exchange' | 'idsp' | 'training' =
+    rawCat === 'exchange' || rawCat === 'idsp' || rawCat === 'training' ? rawCat : 'job'
+
+  function setShowAdd(next: boolean | ((prev: boolean) => boolean)) {
+    const val = typeof next === 'function' ? next(showAdd) : next
+    const params = new URLSearchParams(searchParams)
+    if (val) {
+      params.set('add', '1')
+      if (!params.get('type')) params.set('type', addCategory)
+    } else {
+      params.delete('add')
+      params.delete('type')
+    }
+    setSearchParams(params)
+  }
+
+  function setAddCategory(cat: 'job' | 'exchange' | 'idsp' | 'training') {
+    const params = new URLSearchParams(searchParams)
+    params.set('add', '1')
+    params.set('type', cat)
+    setSearchParams(params)
+  }
+  const [exchangeCfg, setExchangeCfg] = useState<ProgrammeConfigRecord<ExchangeFormConfig>>(
+    DEFAULT_EXCHANGE_CONFIG,
+  )
+  const [newUni, setNewUni] = useState('')
+  const [newInstitution, setNewInstitution] = useState('')
+  const [newDepartment, setNewDepartment] = useState('')
+  const [newQuestion, setNewQuestion] = useState('')
+  const [idspCfg, setIdspCfg] = useState<ProgrammeConfigRecord<IdspFormConfig>>(DEFAULT_IDSP_CONFIG)
+  const [trainingCfg, setTrainingCfg] = useState<ProgrammeConfigRecord<TrainingFormConfig>>(
+    DEFAULT_TRAINING_CONFIG,
+  )
+  const [savingCfg, setSavingCfg] = useState(false)
   const [editingItem, setEditingItem] = useState<AdminOpportunityRow | null>(null)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
@@ -65,6 +110,13 @@ export function AdminOpportunitiesPage() {
     setApprovedInsts((instRes.data ?? []) as { id: string; name: string }[])
     setLoading(false)
   }, [])
+
+  useEffect(() => {
+    if (!showAdd) return
+    void loadProgrammeConfig('exchange', DEFAULT_EXCHANGE_CONFIG).then(setExchangeCfg)
+    void loadProgrammeConfig('idsp', DEFAULT_IDSP_CONFIG).then(setIdspCfg)
+    void loadProgrammeConfig('training', DEFAULT_TRAINING_CONFIG).then(setTrainingCfg)
+  }, [showAdd])
 
   useEffect(() => {
     void Promise.resolve().then(reload)
@@ -191,68 +243,527 @@ export function AdminOpportunitiesPage() {
       </div>
 
       {showAdd && (
-        <form
-          onSubmit={handleCreateOpportunity}
-          className="space-y-4 rounded-3xl border border-edu-100 bg-white p-6 shadow-xs"
-        >
-          <h2 className="font-display text-base font-bold text-slate-900">
-            Add &amp; Publish Opportunity
-          </h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <select name="institution_id" required className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm">
-              <option value="">Select Approved Institution *</option>
-              {approvedInsts.map((inst) => (
-                <option key={inst.id} value={inst.id}>
-                  {inst.name}
-                </option>
+        <div className="space-y-5 rounded-3xl border border-edu-100 bg-white p-6 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <h2 className="font-display text-base font-bold text-slate-900">
+              Add Opportunity / Configure Programme Form
+            </h2>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ['job', 'Job (Employment)'],
+                  ['exchange', 'Academic Exchange'],
+                  ['idsp', 'IDSP'],
+                  ['training', 'Training Programme'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setAddCategory(key)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                    addCategory === key
+                      ? 'bg-edu-600 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {label}
+                </button>
               ))}
-            </select>
-            <select
-              name="opportunity_type"
-              required
-              value={selectedType}
-              onChange={(e) => setSelectedType(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm"
-            >
-              <option value="job">Job (Employment)</option>
-              <option value="exchange">Academic Exchange Programme</option>
-              <option value="dora">Training Programme</option>
-              <option value="exchange">IDSP</option>
-            </select>
-            {selectedType === 'dora' && (
-              <select
-                value={applicationTemplate}
-                onChange={(e) =>
-                  setApplicationTemplate(e.target.value as 'standard' | 'morocco_training')
-                }
-                className="rounded-xl border border-edu-200 bg-edu-50/40 px-3.5 py-2 text-sm text-edu-900"
-              >
-                <option value="standard">Standard Application Form</option>
-                <option value="morocco_training">Morocco Common Application (6-Section OGEA Form)</option>
-              </select>
-            )}
-            <input name="title" required minLength={3} placeholder="Opportunity Title *" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
-            <input name="category" required defaultValue="General" placeholder="Category (e.g. Islamic Education)" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
-            <input name="location" required placeholder="Location *" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
-            <select name="work_mode" className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm">
-              <option value="On-site">On-site</option>
-              <option value="Hybrid">Hybrid</option>
-              <option value="Residential">Residential</option>
-            </select>
-            <input name="compensation" placeholder="Compensation / Stipend (optional)" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
-            <input name="deadline" type="date" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+            </div>
           </div>
-          <textarea name="description" required minLength={10} rows={3} placeholder="Description *" className="w-full rounded-xl border border-slate-200 p-3 text-sm" />
-          <textarea name="requirements" rows={2} placeholder="Requirements (one per line, optional)" className="w-full rounded-xl border border-slate-200 p-3 text-sm" />
-          <div className="flex gap-2">
-            <button type="submit" disabled={creating} className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50">
-              {creating ? 'Publishing…' : 'Create & Publish'}
-            </button>
-            <button type="button" onClick={() => setShowAdd(false)} className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">
-              Cancel
-            </button>
-          </div>
-        </form>
+
+          {addCategory === 'job' && (
+            <form onSubmit={handleCreateOpportunity} className="space-y-4">
+              <input type="hidden" name="opportunity_type" value="job" />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <select name="institution_id" required className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm">
+                  <option value="">Select Approved Institution *</option>
+                  {approvedInsts.map((inst) => (
+                    <option key={inst.id} value={inst.id}>
+                      {inst.name}
+                    </option>
+                  ))}
+                </select>
+                <input name="title" required minLength={3} placeholder="Job Title *" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+                <input name="category" required defaultValue="General" placeholder="Category (e.g. Islamic Education)" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+                <input name="location" required placeholder="Location *" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+                <select name="work_mode" className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm">
+                  <option value="On-site">On-site</option>
+                  <option value="Hybrid">Hybrid</option>
+                  <option value="Residential">Residential</option>
+                </select>
+                <input name="compensation" placeholder="Compensation / Stipend (optional)" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+                <input name="deadline" type="date" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+              </div>
+              <textarea name="description" required minLength={10} rows={3} placeholder="Description *" className="w-full rounded-xl border border-slate-200 p-3 text-sm" />
+              <textarea name="requirements" rows={2} placeholder="Requirements (one per line, optional)" className="w-full rounded-xl border border-slate-200 p-3 text-sm" />
+              <div className="flex gap-2">
+                <button type="submit" disabled={creating} className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50">
+                  {creating ? 'Publishing…' : 'Create & Publish Job'}
+                </button>
+                <button type="button" onClick={() => setShowAdd(false)} className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+
+          {addCategory === 'exchange' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-slate-600">
+                  Configure the <strong>Student Exchange Programme Application Form</strong> (`/exchange/apply`) for UG &amp; PG students.
+                </p>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={exchangeCfg.is_open}
+                    onChange={(e) => setExchangeCfg((p) => ({ ...p, is_open: e.target.checked }))}
+                  />
+                  Accepting Applications
+                </label>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input
+                  value={exchangeCfg.config.intakeTerm}
+                  onChange={(e) =>
+                    setExchangeCfg((p) => ({ ...p, config: { ...p.config, intakeTerm: e.target.value } }))
+                  }
+                  placeholder="Intake / Academic Term"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <input
+                  value={exchangeCfg.config.duration}
+                  onChange={(e) =>
+                    setExchangeCfg((p) => ({ ...p, config: { ...p.config, duration: e.target.value } }))
+                  }
+                  placeholder="Programme Duration"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <input
+                  value={exchangeCfg.config.deadline}
+                  onChange={(e) =>
+                    setExchangeCfg((p) => ({ ...p, config: { ...p.config, deadline: e.target.value } }))
+                  }
+                  placeholder="Application Deadline (e.g. 30 Sep 2027)"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <input
+                  value={exchangeCfg.config.eligibilityNote}
+                  onChange={(e) =>
+                    setExchangeCfg((p) => ({ ...p, config: { ...p.config, eligibilityNote: e.target.value } }))
+                  }
+                  placeholder="Eligibility Conditions"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+              </div>
+
+              <div className="space-y-2 rounded-2xl bg-slate-50 p-4">
+                <p className="text-xs font-bold text-slate-800">Partner Universities</p>
+                <div className="flex flex-wrap gap-2">
+                  {exchangeCfg.config.universities.map((u) => (
+                    <span
+                      key={u}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-200"
+                    >
+                      {u}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExchangeCfg((p) => ({
+                            ...p,
+                            config: {
+                              ...p.config,
+                              universities: p.config.universities.filter((x) => x !== u),
+                            },
+                          }))
+                        }
+                        className="text-red-500 hover:text-red-700"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    value={newUni}
+                    onChange={(e) => setNewUni(e.target.value)}
+                    placeholder="Add university name (e.g. Al-Azhar University, Egypt)"
+                    className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newUni.trim()) return
+                      setExchangeCfg((p) => ({
+                        ...p,
+                        config: { ...p.config, universities: [...p.config.universities, newUni.trim()] },
+                      }))
+                      setNewUni('')
+                    }}
+                    className="rounded-full bg-edu-600 px-4 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Add University
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2 rounded-2xl bg-slate-50 p-4">
+                <p className="text-xs font-bold text-slate-800">Custom Additional Questions</p>
+                {exchangeCfg.config.customQuestions.map((q) => (
+                  <div key={q.id} className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-xs">
+                    <span>{q.prompt}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExchangeCfg((p) => ({
+                          ...p,
+                          config: {
+                            ...p.config,
+                            customQuestions: p.config.customQuestions.filter((x) => x.id !== q.id),
+                          },
+                        }))
+                      }
+                      className="text-red-500 hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+                <div className="flex gap-2">
+                  <input
+                    value={newQuestion}
+                    onChange={(e) => setNewQuestion(e.target.value)}
+                    placeholder="Add extra question for applicants..."
+                    className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newQuestion.trim()) return
+                      setExchangeCfg((p) => ({
+                        ...p,
+                        config: {
+                          ...p.config,
+                          customQuestions: [
+                            ...p.config.customQuestions,
+                            { id: crypto.randomUUID(), prompt: newQuestion.trim(), required: true },
+                          ],
+                        },
+                      }))
+                      setNewQuestion('')
+                    }}
+                    className="rounded-full bg-edu-600 px-4 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Add Question
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2 rounded-2xl bg-slate-50 p-4">
+                <p className="text-xs font-bold text-slate-800">
+                  Eligible Institutions ({exchangeCfg.config.institutions.length})
+                </p>
+                <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
+                  {exchangeCfg.config.institutions.map((inst) => (
+                    <span
+                      key={inst}
+                      className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] text-slate-700 ring-1 ring-slate-200"
+                    >
+                      {inst}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExchangeCfg((p) => ({
+                            ...p,
+                            config: {
+                              ...p.config,
+                              institutions: p.config.institutions.filter((x) => x !== inst),
+                            },
+                          }))
+                        }
+                        className="text-red-500 hover:text-red-700"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    value={newInstitution}
+                    onChange={(e) => setNewInstitution(e.target.value)}
+                    placeholder="Add institution / college..."
+                    className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newInstitution.trim()) return
+                      setExchangeCfg((p) => ({
+                        ...p,
+                        config: {
+                          ...p.config,
+                          institutions: [...p.config.institutions, newInstitution.trim()],
+                        },
+                      }))
+                      setNewInstitution('')
+                    }}
+                    className="rounded-full bg-edu-600 px-4 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Add Institution
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2 rounded-2xl bg-slate-50 p-4">
+                <p className="text-xs font-bold text-slate-800">
+                  Academic Programmes / Departments ({exchangeCfg.config.departments.length})
+                </p>
+                <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
+                  {exchangeCfg.config.departments.map((dept) => (
+                    <span
+                      key={dept}
+                      className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] text-slate-700 ring-1 ring-slate-200"
+                    >
+                      {dept}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExchangeCfg((p) => ({
+                            ...p,
+                            config: {
+                              ...p.config,
+                              departments: p.config.departments.filter((x) => x !== dept),
+                            },
+                          }))
+                        }
+                        className="text-red-500 hover:text-red-700"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    value={newDepartment}
+                    onChange={(e) => setNewDepartment(e.target.value)}
+                    placeholder="Add programme / department..."
+                    className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newDepartment.trim()) return
+                      setExchangeCfg((p) => ({
+                        ...p,
+                        config: {
+                          ...p.config,
+                          departments: [...p.config.departments, newDepartment.trim()],
+                        },
+                      }))
+                      setNewDepartment('')
+                    }}
+                    className="rounded-full bg-edu-600 px-4 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Add Department
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={savingCfg}
+                  onClick={async () => {
+                    setSavingCfg(true)
+                    const err = await saveProgrammeConfig('exchange', exchangeCfg)
+                    if (err) setError(err)
+                    else setMessage('Academic Exchange Programme configuration saved.')
+                    setSavingCfg(false)
+                  }}
+                  className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
+                >
+                  {savingCfg ? 'Saving…' : 'Save Exchange Form Settings'}
+                </button>
+                <Link
+                  to="/exchange/apply"
+                  target="_blank"
+                  className="rounded-full border border-edu-200 bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+                >
+                  Preview Form
+                </Link>
+                <button type="button" onClick={() => setShowAdd(false)} className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">
+                  Close
+                </button>
+              </div>
+            </div>
+          )}
+
+          {addCategory === 'idsp' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-slate-600">
+                  Configure the <strong>IDSEP Application Form</strong> (`/idsp/apply`) for UG students (38 campuses, 6 departments).
+                </p>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={idspCfg.is_open}
+                    onChange={(e) => setIdspCfg((p) => ({ ...p, is_open: e.target.checked }))}
+                  />
+                  IDSEP Open for Applications
+                </label>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input
+                  value={idspCfg.config.cycle}
+                  onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, cycle: e.target.value } }))}
+                  placeholder="Application Cycle / Intake"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <input
+                  value={idspCfg.config.openingDate}
+                  onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, openingDate: e.target.value } }))}
+                  placeholder="Opening Date"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <input
+                  value={idspCfg.config.closingDate}
+                  onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, closingDate: e.target.value } }))}
+                  placeholder="Closing Date & Time"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <input
+                  value={idspCfg.config.circularUrl}
+                  onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, circularUrl: e.target.value } }))}
+                  placeholder="IDSEP Circular URL"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <input
+                  value={idspCfg.config.departmentListUrl}
+                  onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, departmentListUrl: e.target.value } }))}
+                  placeholder="DH UG Department List URL"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <input
+                  value={idspCfg.config.closedMessage}
+                  onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, closedMessage: e.target.value } }))}
+                  placeholder="Message when closed"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={savingCfg}
+                  onClick={async () => {
+                    setSavingCfg(true)
+                    const err = await saveProgrammeConfig('idsp', idspCfg)
+                    if (err) setError(err)
+                    else setMessage('IDSEP configuration saved.')
+                    setSavingCfg(false)
+                  }}
+                  className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
+                >
+                  {savingCfg ? 'Saving…' : 'Save IDSEP Settings'}
+                </button>
+                <Link
+                  to="/idsp/apply"
+                  target="_blank"
+                  className="rounded-full border border-edu-200 bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+                >
+                  Preview Form
+                </Link>
+                <button type="button" onClick={() => setShowAdd(false)} className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">
+                  Close
+                </button>
+              </div>
+            </div>
+          )}
+
+          {addCategory === 'training' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-slate-600">
+                  Configure the <strong>One-Year Training Programme (Morocco)</strong> Common Application (`/training-programme/apply`).
+                </p>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={trainingCfg.is_open}
+                    onChange={(e) => setTrainingCfg((p) => ({ ...p, is_open: e.target.checked }))}
+                  />
+                  Accepting Applications
+                </label>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input
+                  type="number"
+                  value={trainingCfg.config.intakeYear}
+                  onChange={(e) =>
+                    setTrainingCfg((p) => ({ ...p, config: { ...p.config, intakeYear: Number(e.target.value) || 2027 } }))
+                  }
+                  placeholder="Intake Year (e.g. 2027)"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={trainingCfg.config.maxBatch}
+                  onChange={(e) =>
+                    setTrainingCfg((p) => ({ ...p, config: { ...p.config, maxBatch: Number(e.target.value) || 30 } }))
+                  }
+                  placeholder="Max Batch Number (e.g. 30)"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+              </div>
+              <input
+                value={trainingCfg.config.title}
+                onChange={(e) => setTrainingCfg((p) => ({ ...p, config: { ...p.config, title: e.target.value } }))}
+                placeholder="Programme Title"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+              />
+              <textarea
+                rows={2}
+                value={trainingCfg.config.instructions}
+                onChange={(e) => setTrainingCfg((p) => ({ ...p, config: { ...p.config, instructions: e.target.value } }))}
+                placeholder="Applicant Instructions"
+                className="w-full rounded-xl border border-slate-200 p-3 text-sm"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={savingCfg}
+                  onClick={async () => {
+                    setSavingCfg(true)
+                    const err = await saveProgrammeConfig('training', trainingCfg)
+                    if (err) setError(err)
+                    else setMessage('Training Programme configuration saved.')
+                    setSavingCfg(false)
+                  }}
+                  className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
+                >
+                  {savingCfg ? 'Saving…' : 'Save Training Programme Settings'}
+                </button>
+                <Link
+                  to="/training-programme/apply"
+                  target="_blank"
+                  className="rounded-full border border-edu-200 bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+                >
+                  Preview Form
+                </Link>
+                <button type="button" onClick={() => setShowAdd(false)} className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">
+                  Close
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       <div className="flex flex-wrap gap-2">

@@ -1,10 +1,16 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, FileText, ShieldCheck, Upload } from 'lucide-react'
+import { CheckCircle2, Download, FileText, ShieldCheck, Upload } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthContext'
 import { supabase } from '../lib/supabase/client'
+import {
+  DEFAULT_TRAINING_CONFIG,
+  loadProgrammeConfig,
+  type ProgrammeConfigRecord,
+  type TrainingFormConfig,
+} from '../data/programmeFormsData'
+import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
 
-const BATCH_OPTIONS = Array.from({ length: 30 }, (_, i) => `Batch ${i + 1}`)
 const INTAKE_YEARS = [2026, 2027, 2028, 2029, 2030]
 
 interface UploadedDocInfo {
@@ -15,7 +21,22 @@ interface UploadedDocInfo {
 
 export function TrainingProgrammeApplicationPage() {
   const { session, profile } = useAuth()
+  const [cfgRecord, setCfgRecord] = useState<ProgrammeConfigRecord<TrainingFormConfig>>(
+    DEFAULT_TRAINING_CONFIG,
+  )
   const [intakeYear, setIntakeYear] = useState<number>(2027)
+
+  useEffect(() => {
+    void loadProgrammeConfig('training', DEFAULT_TRAINING_CONFIG).then((rec) => {
+      setCfgRecord(rec)
+      setIntakeYear(rec.config.intakeYear)
+    })
+  }, [])
+
+  const BATCH_OPTIONS = Array.from(
+    { length: Math.max(1, cfgRecord.config.maxBatch || 30) },
+    (_, i) => `Batch ${i + 1}`,
+  )
 
   // Section 2: Personal Details
   const [passportName, setPassportName] = useState(profile?.full_name ?? '')
@@ -57,7 +78,7 @@ export function TrainingProgrammeApplicationPage() {
   const [declarationDate, setDeclarationDate] = useState(
     new Date().toISOString().slice(0, 10),
   )
-  const [signature, setSignature] = useState('')
+  const [signature, setSignature] = useState<UploadedDocInfo | null>(null)
 
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -65,14 +86,14 @@ export function TrainingProgrammeApplicationPage() {
 
   function handleFileSelect(
     file: File | null,
-    kind: 'photo' | 'arabic_cv' | 'marklist',
+    kind: 'photo' | 'arabic_cv' | 'marklist' | 'signature',
   ) {
     if (!file) return
     setError('')
-    const maxBytes = kind === 'photo' ? 5 * 1024 * 1024 : 9 * 1024 * 1024
+    const maxBytes = kind === 'photo' || kind === 'signature' ? 5 * 1024 * 1024 : 9 * 1024 * 1024
     if (file.size > maxBytes) {
       setError(
-        `${file.name} exceeds the maximum size limit (${kind === 'photo' ? '5 MB' : '9 MB'}).`,
+        `${file.name} exceeds the maximum size limit (${kind === 'photo' || kind === 'signature' ? '5 MB' : '9 MB'}).`,
       )
       return
     }
@@ -87,6 +108,7 @@ export function TrainingProgrammeApplicationPage() {
     }
     if (kind === 'photo') setPhotoDoc(info)
     else if (kind === 'arabic_cv') setArabicCvDoc(info)
+    else if (kind === 'signature') setSignature(info)
     else setMarklistDoc(info)
   }
 
@@ -173,13 +195,74 @@ export function TrainingProgrammeApplicationPage() {
           provided in your application.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() =>
+              downloadProgrammeFormPdf(
+                `training-${submittedRef}`,
+                cfgRecord.config.title,
+                submittedRef,
+                [
+                  {
+                    heading: '1. Personal Details',
+                    fields: [
+                      { label: 'Intake Year', value: String(intakeYear) },
+                      { label: 'Name as in Passport', value: passportName },
+                      { label: 'Name in Arabic', value: arabicName },
+                      { label: 'Date of Birth', value: dob },
+                      { label: 'Gender / Marital Status', value: `${gender} / ${maritalStatus}` },
+                      { label: 'Nationality', value: nationality },
+                    ],
+                  },
+                  {
+                    heading: '2. Contact & DHIU Data',
+                    fields: [
+                      { label: 'Mobile / WhatsApp', value: `${mobile} / ${whatsapp}` },
+                      { label: 'Email', value: email },
+                      { label: 'Full Address', value: address },
+                      { label: 'DHIU Programme & Batch', value: `${dhiuProgramme} — ${batch}` },
+                      { label: 'Completion Year', value: completionYear },
+                      {
+                        label: 'Currently Working',
+                        value: currentlyWorking === 'Yes' ? `Yes — ${workDetails}` : 'No',
+                      },
+                    ],
+                  },
+                  {
+                    heading: '3. Passport & Documents',
+                    fields: [
+                      { label: 'Valid Passport', value: hasValidPassport },
+                      { label: 'Photograph', value: photoDoc?.fileName ?? '—' },
+                      { label: 'Arabic CV', value: arabicCvDoc?.fileName ?? '—' },
+                      { label: 'Marklist', value: marklistDoc?.fileName ?? '—' },
+                    ],
+                  },
+                ],
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded-full bg-edu-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-edu-700"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Download Application PDF
+          </button>
           <Link
             to="/hudawi/dora"
-            className="rounded-full bg-edu-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-edu-700"
+            className="rounded-full border border-slate-200 px-5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             Back to Programmes
           </Link>
         </div>
+      </div>
+    )
+  }
+
+  if (!cfgRecord.is_open) {
+    return (
+      <div className="mx-auto max-w-3xl rounded-3xl border border-amber-200 bg-amber-50 p-8 text-sm text-amber-900">
+        <h1 className="font-display text-xl font-bold">{cfgRecord.config.title}</h1>
+        <p className="mt-2">
+          Applications for this programme are currently closed by OGEA.
+        </p>
       </div>
     )
   }
@@ -192,11 +275,10 @@ export function TrainingProgrammeApplicationPage() {
           Darul Huda Islamic University · Common Application
         </p>
         <h1 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">
-          One-Year Training Programme — Mohammed VI Institute, Morocco
+          {cfgRecord.config.title}
         </h1>
         <p className="mt-2 text-sm text-edu-100">
-          For eligible DHIU Hudawi and Zahrawiyya graduates. Information submitted may be verified
-          by the Office of Guidance and Extension Activities (OGEA).
+          {cfgRecord.config.instructions}
         </p>
       </div>
 
@@ -632,15 +714,26 @@ export function TrainingProgrammeApplicationPage() {
                 className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
               />
             </label>
-            <label className="block text-xs font-semibold text-slate-700">
-              Signature (Full Name)
-              <input
-                value={signature}
-                onChange={(e) => setSignature(e.target.value)}
-                placeholder="Type full name as signature"
-                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
-              />
-            </label>
+            <div className="block text-xs font-semibold text-slate-700">
+              <span>Signature (Max 5 MB)</span>
+              <div className="mt-1.5 flex items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100">
+                  <Upload className="h-3.5 w-3.5" />
+                  {signature ? 'Replace Signature' : 'Upload Signature'}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,.pdf"
+                    className="hidden"
+                    onChange={(e) => handleFileSelect(e.target.files?.[0] ?? null, 'signature')}
+                  />
+                </label>
+                {signature && (
+                  <span className="truncate text-[11px] font-medium text-emerald-700">
+                    ✓ {signature.fileName}
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
           <div className="pt-2">
             <button

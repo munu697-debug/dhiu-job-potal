@@ -54,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // The callback does no async Supabase calls, avoiding auth lock contention.
     const { data: { subscription } } = client.auth.onAuthStateChange((event, next) => {
-      const force = event === 'USER_UPDATED' || event === 'SIGNED_IN'
+      const force = event === 'USER_UPDATED'
       window.setTimeout(() => { if (alive) void load(next, force) }, 0)
     })
     void client.auth.getSession().then(({ data }) => { if (alive) void load(data.session) })

@@ -43,16 +43,14 @@ const ROLE_NAV: Record<AccountRole, NavItem[]> = {
   degree_student: [
     { label: 'Dashboard', to: '/student/dashboard', icon: Home },
     { label: 'Verification', to: '/student/profile', icon: UserCheck },
-    { label: 'Documents', to: '/student/documents', icon: FileCheck2 },
     { label: 'Applications', to: '/student/applications', icon: FileText },
-    { label: 'IDSP', to: '/dora', icon: Compass },
+    { label: 'IDSP', to: '/student/idsp', icon: Compass },
     { label: 'Academic Exchange', to: '/student/exchange', icon: Globe2 },
     { label: 'Notifications', to: '/student/notifications', icon: Bell },
   ],
   pg_student: [
     { label: 'Dashboard', to: '/pg/dashboard', icon: Home },
     { label: 'Verification', to: '/pg/profile', icon: UserCheck },
-    { label: 'CV & Documents', to: '/pg/documents', icon: FileCheck2 },
     { label: 'Applications', to: '/pg/applications', icon: FileText },
     { label: 'Academic Exchange', to: '/pg/exchange', icon: Globe2 },
     { label: 'Notifications', to: '/pg/notifications', icon: Bell },
@@ -81,7 +79,7 @@ const ROLE_NAV: Record<AccountRole, NavItem[]> = {
 
 const ROLE_TITLES: Record<AccountRole, string> = {
   hudawi: 'Hudawi Graduate',
-  degree_student: 'IDSEP Student',
+  degree_student: 'UG Student',
   pg_student: 'PG Student',
   institution: 'Institution',
   admin: 'DHIU Administrator',

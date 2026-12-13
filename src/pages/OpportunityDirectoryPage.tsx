@@ -4,6 +4,7 @@ import {
   Briefcase,
   CheckCircle2,
   Filter,
+  Globe2,
   LayoutGrid,
   List,
   MapPin,
@@ -11,6 +12,12 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react'
+import {
+  DEFAULT_EXCHANGE_CONFIG,
+  loadProgrammeConfig,
+  type ExchangeFormConfig,
+  type ProgrammeConfigRecord,
+} from '../data/programmeFormsData'
 import { useAuth } from '../features/auth/AuthContext'
 import { supabase } from '../lib/supabase/client'
 import { listMyDocuments, type UserDocument } from '../services/documents/documentService'
@@ -53,6 +60,14 @@ export function OpportunityDirectoryPage({
   const [applying, setApplying] = useState(false)
   const [applyError, setApplyError] = useState('')
   const [applySuccess, setApplySuccess] = useState('')
+  const [exchangeCfg, setExchangeCfg] = useState<ProgrammeConfigRecord<ExchangeFormConfig>>(
+    DEFAULT_EXCHANGE_CONFIG,
+  )
+
+  useEffect(() => {
+    if (opportunityType !== 'exchange') return
+    void loadProgrammeConfig('exchange', DEFAULT_EXCHANGE_CONFIG).then(setExchangeCfg)
+  }, [opportunityType])
 
   useEffect(() => {
     if (!inDashboard || !session?.user.id) return
@@ -166,22 +181,24 @@ export function OpportunityDirectoryPage({
       <div className="mx-auto max-w-6xl space-y-5">
         {/* Top White Pill Search Bar (matching reference image) */}
         <div className="flex flex-col gap-2 rounded-3xl border border-slate-100 bg-white p-2.5 shadow-sm sm:flex-row sm:items-center sm:rounded-full">
-          <div className="flex items-center gap-2 px-3 py-1.5 sm:w-52 sm:border-r sm:border-slate-200">
-            <MapPin className="h-4 w-4 shrink-0 text-edu-600" />
-            <select
-              value={locationFilter}
-              onChange={(e) => setLocationFilter(e.target.value)}
-              aria-label="Filter by location"
-              className="w-full bg-transparent text-xs font-semibold text-slate-700 focus:outline-none"
-            >
-              <option value="all">All Locations</option>
-              {locations.map((loc) => (
-                <option key={loc} value={loc}>
-                  {loc}
-                </option>
-              ))}
-            </select>
-          </div>
+          {opportunityType !== 'exchange' && (
+            <div className="flex items-center gap-2 px-3 py-1.5 sm:w-52 sm:border-r sm:border-slate-200">
+              <MapPin className="h-4 w-4 shrink-0 text-edu-600" />
+              <select
+                value={locationFilter}
+                onChange={(e) => setLocationFilter(e.target.value)}
+                aria-label="Filter by location"
+                className="w-full bg-transparent text-xs font-semibold text-slate-700 focus:outline-none"
+              >
+                <option value="all">All Locations</option>
+                {locations.map((loc) => (
+                  <option key={loc} value={loc}>
+                    {loc}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="flex flex-1 items-center gap-2 px-3 py-1.5">
             <input
@@ -272,11 +289,35 @@ export function OpportunityDirectoryPage({
           ))}
         </div>
 
+        {opportunityType === 'dora' && (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-edu-200 bg-edu-50/60 p-5">
+            <div>
+              <span className="rounded-full bg-edu-600 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
+                Training Programme
+              </span>
+              <h2 className="mt-1.5 font-display text-base font-bold text-slate-900">
+                One-Year Training Programme — Mohammed VI Institute, Morocco
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-600">
+                Common Application for eligible DHIU Hudawi and Zahrawiyya graduates (managed by OGEA).
+              </p>
+            </div>
+            <Link
+              to="/hudawi/training/apply"
+              className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700"
+            >
+              Apply Now
+            </Link>
+          </div>
+        )}
+
         {/* Results Meta + Work Mode + View Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div>
             <p className="font-display text-sm font-bold text-slate-900">
-              Showing {filtered.length} {title} Results
+              {opportunityType === 'exchange'
+                ? `Showing ${exchangeCfg.config.universities.length + filtered.length} Academic Exchange Programmes`
+                : `Showing ${filtered.length} ${title} Results`}
             </p>
             <p className="text-[11px] text-slate-400">
               Based on your verified eligibility
@@ -284,20 +325,21 @@ export function OpportunityDirectoryPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {(['all', 'On-site', 'Hybrid', 'Residential'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setWorkModeFilter(mode)}
-                className={`text-xs font-semibold transition-colors ${
-                  workModeFilter === mode
-                    ? 'text-edu-600 underline underline-offset-4'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                {mode === 'all' ? 'All Modes' : mode}
-              </button>
-            ))}
+            {opportunityType !== 'exchange' &&
+              (['all', 'On-site', 'Hybrid', 'Residential'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setWorkModeFilter(mode)}
+                  className={`text-xs font-semibold transition-colors ${
+                    workModeFilter === mode
+                      ? 'text-edu-600 underline underline-offset-4'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {mode === 'all' ? 'All Modes' : mode}
+                </button>
+              ))}
 
             <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1">
               <button
@@ -329,11 +371,65 @@ export function OpportunityDirectoryPage({
         </div>
 
         {/* Cards */}
+        {opportunityType === 'exchange' && (
+          <div
+            className={
+              viewMode === 'grid'
+                ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'
+                : 'space-y-3'
+            }
+          >
+            {exchangeCfg.config.universities
+              .filter((u) => !query.trim() || u.toLowerCase().includes(query.trim().toLowerCase()))
+              .map((uni, idx) => (
+                <Link
+                  key={uni}
+                  to={`${
+                    role === 'pg_student' ? '/pg/exchange/apply' : '/student/exchange/apply'
+                  }?university=${encodeURIComponent(uni)}`}
+                  className="flex flex-col justify-between rounded-3xl border border-slate-100 bg-white p-5 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-edu-200 hover:shadow-md"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-slate-500">
+                          OGEA Partner University
+                        </p>
+                        <h2 className="mt-1 font-display text-base font-bold text-slate-900">
+                          {uni}
+                        </h2>
+                      </div>
+                      <span
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl shadow-xs ${
+                          BADGE_COLORS[idx % BADGE_COLORS.length]
+                        }`}
+                      >
+                        <Globe2 className="h-4 w-4" />
+                      </span>
+                    </div>
+                    <p className="mt-2.5 text-xs font-semibold text-edu-600">
+                      {exchangeCfg.config.intakeTerm} · {exchangeCfg.config.duration}
+                    </p>
+                    <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-500">
+                      {exchangeCfg.config.eligibilityNote}
+                    </p>
+                  </div>
+                  <div className="mt-5 flex items-center justify-between gap-2 pt-2 text-xs">
+                    <span className="rounded-full bg-edu-50 px-3 py-1 text-[11px] font-semibold text-edu-700">
+                      Exchange Track
+                    </span>
+                    <span className="font-semibold text-edu-600">Apply Now →</span>
+                  </div>
+                </Link>
+              ))}
+          </div>
+        )}
+
         {loading ? (
           <div className="rounded-3xl border border-slate-100 bg-white p-10 text-center text-sm text-slate-500">
             Loading opportunities…
           </div>
-        ) : filtered.length === 0 ? (
+        ) : filtered.length === 0 && opportunityType !== 'exchange' ? (
           <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-12 text-center">
             <p className="font-display text-base font-bold text-slate-900">
               No matching opportunities found
@@ -545,7 +641,7 @@ export function OpportunityDirectoryPage({
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="rounded-3xl border border-edu-100 bg-edu-50/60 p-6 sm:p-10">
           <span className="rounded-full bg-edu-600 px-3 py-1 text-xs font-semibold text-white">
-            {OPPORTUNITY_TYPE_LABELS[opportunityType]}
+            {title === 'IDSP' ? 'IDSP' : OPPORTUNITY_TYPE_LABELS[opportunityType]}
           </span>
 
           <h1 className="mt-4 font-display text-3xl font-extrabold text-edu-900 sm:text-4xl">
@@ -557,16 +653,66 @@ export function OpportunityDirectoryPage({
 
           <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-600">
             <span className="font-semibold text-edu-900">Eligible to apply:</span>
-            {eligibleRoles.map((role) => (
-              <span
-                key={role}
-                className="rounded-full border border-edu-200 bg-white px-2.5 py-0.5 font-medium text-edu-700"
-              >
-                {ROLE_LABELS[role]}
+            {title === 'IDSP' ? (
+              <span className="rounded-full border border-edu-200 bg-white px-2.5 py-0.5 font-medium text-edu-700">
+                UG Student
               </span>
-            ))}
+            ) : (
+              eligibleRoles.map((role) => (
+                <span
+                  key={role}
+                  className="rounded-full border border-edu-200 bg-white px-2.5 py-0.5 font-medium text-edu-700"
+                >
+                  {ROLE_LABELS[role]}
+                </span>
+              ))
+            )}
           </div>
         </div>
+
+        {opportunityType === 'dora' && title === 'IDSP' && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-edu-200 bg-white p-6 shadow-xs">
+            <div>
+              <span className="rounded-full bg-edu-600 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
+                IDSEP Application
+              </span>
+              <h2 className="mt-2 font-display text-lg font-bold text-slate-900">
+                Intra-Departmental Student Exchange Programme (IDSEP)
+              </h2>
+              <p className="mt-1 text-xs text-slate-600">
+                5-Section Common Application for DHIU UG students across 38 participating campuses.
+              </p>
+            </div>
+            <Link
+              to="/idsp/apply"
+              className="rounded-full bg-edu-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-edu-700"
+            >
+              Apply for IDSEP
+            </Link>
+          </div>
+        )}
+
+        {opportunityType === 'exchange' && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-edu-200 bg-white p-6 shadow-xs">
+            <div>
+              <span className="rounded-full bg-edu-600 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
+                Academic Exchange
+              </span>
+              <h2 className="mt-2 font-display text-lg font-bold text-slate-900">
+                Student Exchange Programme Application (IIUM, Ankara &amp; Partners)
+              </h2>
+              <p className="mt-1 text-xs text-slate-600">
+                7-Section OGEA Student Exchange Application for eligible DHIU UG and PG students.
+              </p>
+            </div>
+            <Link
+              to="/exchange/apply"
+              className="rounded-full bg-edu-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-edu-700"
+            >
+              Apply for Exchange
+            </Link>
+          </div>
+        )}
 
         {opportunityType === 'dora' && title !== 'IDSP' && (
           <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-edu-200 bg-white p-6 shadow-xs">

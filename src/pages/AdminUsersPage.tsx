@@ -25,7 +25,7 @@ interface AdminUserRow {
 
 const ROLE_DISPLAY: Record<string, string> = {
   hudawi: 'Hudawi',
-  degree_student: 'IDSEP (Degree)',
+  degree_student: 'UG Student',
   pg_student: 'PG Student',
   institution: 'Institution',
   admin: 'Admin',
@@ -224,7 +224,7 @@ export function AdminUsersPage() {
         >
           <option value="all">All Roles</option>
           <option value="hudawi">Hudawi</option>
-          <option value="degree_student">IDSEP (Degree)</option>
+          <option value="degree_student">UG Student</option>
           <option value="pg_student">PG Student</option>
           <option value="institution">Institution</option>
           <option value="admin">Admin</option>

@@ -14,7 +14,7 @@ type VerificationRecord = {
 }
 
 const labels: Record<string, string> = {
-  hudawi: 'Hudawi', degree_student: 'IDSEP student', pg_student: 'PG student',
+  hudawi: 'Hudawi', degree_student: 'UG Student', pg_student: 'PG student',
 }
 
 export function VerificationProfilePage() {

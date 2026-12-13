@@ -1,0 +1,181 @@
+import { supabase } from '../lib/supabase/client'
+import { PG_DEPARTMENTS } from './unifiedCvOptions'
+
+export type ProgrammeFormType = 'exchange' | 'idsp' | 'training'
+
+export const IDSP_INSTITUTIONS: string[] = [
+  'Darul Huda Central Campus, Chemmad',
+  'Darul Huda Nedumangadu Campus',
+  'Islahul Uloom Arabic College, Tanur',
+  'Sabeelul Hidaya Islamic College, Parappur',
+  'Maunathul Islam Arabic College, Ponnani',
+  "Darul Hidaya Da'wa College, Manur",
+  'MIC Darul Irshad Academy, Uduma',
+  'Malik Deenar Islamic Academy, Thalangara',
+  'Darul Hasanath Islamic College, Kannadipparamba',
+  'Darunnajath Arabic College, Koonanchery',
+  'Busthanul Uloom Arabic College, Maniyoor',
+  'Darunajath Islamic Complex, Vallapuzha',
+  'Manhajurrashad Islamic College, Chelembra',
+  'Nahjurrashad Islamic College, Chamakkala',
+  "Shaikh Fareed Auliya Da'wa College, Odamala",
+  "Darul Uloom Islamic Da'wa College, Thootha",
+  'Darul Falah Islamic Academy, Taliparamba',
+  'Darul Irfan Islamic Academy, Pandikkad',
+  'K.M.O Islamic Academy, Koduvally',
+  'Al Hidaya Islamic Academy, Kalamassery',
+  'Noorul Hidaya Islamic Academy, Pattambi',
+  'Shamsul Huda Islamic Academy, Kuttikkattur',
+  'Madinul Uloom Islamic Academy, Arattupuzha',
+  'Darulssalam Academy, Velliyode',
+  'Daruthaqwa Islamic Academy, Pulikkani',
+  'Jabalunnoor Islamic Complex, Perambra',
+  'Daru Rahma Arabic College, Kodakkal',
+  'Irshadiyya Islamic Complex',
+  'Shamsul Ulama Smaraka Islamic Academy',
+  "Fathima Zahra Islamic Women's College",
+  'Darul Banath Academy, Edappalli',
+  'Darul Huda West Bengal Campus',
+  'Darunnor Education Center, Kashipatna',
+  'Noorul Huda Islamic Academy, Madannoor',
+  'Darul Huda Punganur Campus',
+  'Darul Huda Assam Off Campus',
+  'Darul Huda Hangal Campus',
+  'Quvvathul Islam Arabic College, Mumbai',
+]
+
+export const IDSP_DEPARTMENTS: string[] = [
+  'Fiqh & Usul al-Fiqh',
+  'Civilizational Studies',
+  'Hadith & Related Sciences',
+  'Aqidah & Philosophy',
+  'Arabic Language & Literature',
+  "Qur'an & Related Sciences",
+]
+
+export interface ExchangeFormConfig {
+  intakeTerm: string
+  deadline: string
+  duration: string
+  eligibilityNote: string
+  benefitsNote: string
+  universities: string[]
+  institutions: string[]
+  departments: string[]
+  customQuestions: { id: string; prompt: string; required: boolean }[]
+}
+
+export interface IdspFormConfig {
+  cycle: string
+  openingDate: string
+  closingDate: string
+  circularUrl: string
+  departmentListUrl: string
+  closedMessage: string
+}
+
+export interface TrainingFormConfig {
+  intakeYear: number
+  maxBatch: number
+  title: string
+  instructions: string
+}
+
+export interface ProgrammeConfigRecord<T> {
+  is_open: boolean
+  config: T
+}
+
+export const DEFAULT_EXCHANGE_CONFIG: ProgrammeConfigRecord<ExchangeFormConfig> = {
+  is_open: true,
+  config: {
+    intakeTerm: '2027 Academic Term',
+    deadline: '',
+    duration: '1 Semester',
+    eligibilityNote: 'Open to eligible DHIU UG (Sem 2–5) and PG (Sem 2–3) students.',
+    benefitsNote: 'As per OGEA & host university exchange circular.',
+    universities: [
+      'International Islamic University Malaysia (IIUM), Malaysia',
+      'Ankara University, Türkiye',
+    ],
+    institutions: IDSP_INSTITUTIONS,
+    departments: PG_DEPARTMENTS,
+    customQuestions: [],
+  },
+}
+
+export const DEFAULT_IDSP_CONFIG: ProgrammeConfigRecord<IdspFormConfig> = {
+  is_open: true,
+  config: {
+    cycle: '2027 Intake',
+    openingDate: '',
+    closingDate: '',
+    circularUrl: '',
+    departmentListUrl: '',
+    closedMessage: 'IDSEP applications are currently closed by OGEA.',
+  },
+}
+
+export const DEFAULT_TRAINING_CONFIG: ProgrammeConfigRecord<TrainingFormConfig> = {
+  is_open: true,
+  config: {
+    intakeYear: 2027,
+    maxBatch: 30,
+    title: 'One-Year Training Programme — Mohammed VI Institute, Morocco',
+    instructions:
+      'For eligible DHIU Hudawi and Zahrawiyya graduates. Information submitted may be verified by OGEA.',
+  },
+}
+
+const LOCAL_CONFIG_PREFIX = 'dhiu_programme_config_'
+
+export async function loadProgrammeConfig<T>(
+  type: ProgrammeFormType,
+  fallback: ProgrammeConfigRecord<T>,
+): Promise<ProgrammeConfigRecord<T>> {
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('programme_form_configs')
+      .select('is_open,config')
+      .eq('programme_type', type)
+      .maybeSingle()
+    if (!error && data) {
+      return {
+        is_open: Boolean(data.is_open),
+        config: { ...fallback.config, ...(data.config as Partial<T>) },
+      }
+    }
+  }
+  try {
+    const raw = localStorage.getItem(`${LOCAL_CONFIG_PREFIX}${type}`)
+    if (raw) {
+      const parsed = JSON.parse(raw) as ProgrammeConfigRecord<T>
+      return {
+        is_open: Boolean(parsed.is_open),
+        config: { ...fallback.config, ...parsed.config },
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return fallback
+}
+
+export async function saveProgrammeConfig<T>(
+  type: ProgrammeFormType,
+  record: ProgrammeConfigRecord<T>,
+): Promise<string | null> {
+  try {
+    localStorage.setItem(`${LOCAL_CONFIG_PREFIX}${type}`, JSON.stringify(record))
+  } catch {
+    // ignore storage errors
+  }
+  if (!supabase) return null
+  const { error } = await supabase.from('programme_form_configs').upsert({
+    programme_type: type,
+    is_open: record.is_open,
+    config: record.config as unknown as Record<string, unknown>,
+    updated_at: new Date().toISOString(),
+  })
+  return error ? error.message : null
+}

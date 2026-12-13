@@ -41,6 +41,33 @@ interface TrainingAppRow {
   created_at: string
 }
 
+interface ProgrammeAdminRow {
+  id: string
+  programme_type: 'exchange' | 'idsp' | 'training'
+  reference_number: string
+  applicant_name: string
+  applicant_email: string
+  intake_label: string
+  status: string
+  allocated_institution: string | null
+  allocated_department: string | null
+  internal_notes: string | null
+  created_at: string
+}
+
+const PROGRAMME_ADMIN_STATUSES = [
+  'submitted',
+  'under_review',
+  'clarification_required',
+  'documents_verified',
+  'eligible_for_allocation',
+  'allocated',
+  'shortlisted',
+  'selected',
+  'waitlisted',
+  'not_selected',
+] as const
+
 const TRAINING_STATUSES = [
   'submitted',
   'under_review',
@@ -90,8 +117,10 @@ function adminAppToSections(row: AdminAppRow): ExportSection[] {
 }
 
 export function AdminApplicationsPage() {
-  const [tab, setTab] = useState<'opportunities' | 'training'>('opportunities')
+  const [tab, setTab] = useState<'opportunities' | 'exchange_idsp' | 'training'>('opportunities')
   const [items, setItems] = useState<AdminAppRow[]>([])
+  const [progItems, setProgItems] = useState<ProgrammeAdminRow[]>([])
+  const [progLoaded, setProgLoaded] = useState(false)
   const [trainingItems, setTrainingItems] = useState<TrainingAppRow[]>([])
   const [trainingLoaded, setTrainingLoaded] = useState(false)
   const [filter, setFilter] = useState<string>('all')
@@ -175,6 +204,37 @@ export function AdminApplicationsPage() {
   }
 
   useEffect(() => {
+    if (!supabase || tab !== 'exchange_idsp' || progLoaded) return
+    let active = true
+    void supabase
+      .from('programme_applications')
+      .select(
+        'id,programme_type,reference_number,applicant_name,applicant_email,intake_label,status,allocated_institution,allocated_department,internal_notes,created_at',
+      )
+      .order('created_at', { ascending: false })
+      .limit(100)
+      .then(({ data }) => {
+        if (!active) return
+        if (data) setProgItems(data as ProgrammeAdminRow[])
+        setProgLoaded(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [tab, progLoaded])
+
+  async function updateProgField(id: string, patch: Partial<ProgrammeAdminRow>) {
+    if (!supabase) return
+    const { error: upErr } = await supabase
+      .from('programme_applications')
+      .update(patch)
+      .eq('id', id)
+    if (!upErr) {
+      setProgItems((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+    }
+  }
+
+  useEffect(() => {
     if (!supabase || tab !== 'training' || trainingLoaded) return
     let active = true
     void supabase
@@ -248,6 +308,17 @@ export function AdminApplicationsPage() {
         </button>
         <button
           type="button"
+          onClick={() => setTab('exchange_idsp')}
+          className={`rounded-full px-4 py-2 text-xs font-semibold ${
+            tab === 'exchange_idsp'
+              ? 'bg-edu-600 text-white'
+              : 'bg-white text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          Exchange &amp; IDSEP ({progItems.length})
+        </button>
+        <button
+          type="button"
           onClick={() => setTab('training')}
           className={`rounded-full px-4 py-2 text-xs font-semibold ${
             tab === 'training'
@@ -259,7 +330,68 @@ export function AdminApplicationsPage() {
         </button>
       </div>
 
-      {tab === 'training' ? (
+      {tab === 'exchange_idsp' ? (
+        progItems.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+            No Exchange or IDSEP applications submitted yet.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {progItems.map((row) => (
+              <div
+                key={row.id}
+                className="space-y-3 rounded-2xl border border-slate-100 bg-white p-5 shadow-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <span className="rounded-full bg-edu-50 px-2.5 py-0.5 text-[11px] font-bold uppercase text-edu-700">
+                      {row.programme_type} · {row.reference_number}
+                    </span>
+                    <h3 className="mt-1.5 font-display text-base font-bold text-slate-900">
+                      {row.applicant_name}
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      {row.applicant_email} · {row.intake_label} ·{' '}
+                      {new Date(row.created_at).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <select
+                    value={row.status}
+                    onChange={(e) => void updateProgField(row.id, { status: e.target.value })}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold capitalize text-slate-700"
+                  >
+                    {PROGRAMME_ADMIN_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {st.replaceAll('_', ' ')}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {row.programme_type === 'idsp' && (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <input
+                      defaultValue={row.allocated_institution ?? ''}
+                      onBlur={(e) =>
+                        void updateProgField(row.id, { allocated_institution: e.target.value || null })
+                      }
+                      placeholder="Final Allocated Host Institution (IDSP)"
+                      className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
+                    />
+                    <input
+                      defaultValue={row.allocated_department ?? ''}
+                      onBlur={(e) =>
+                        void updateProgField(row.id, { allocated_department: e.target.value || null })
+                      }
+                      placeholder="Final Allocated Department (IDSP)"
+                      className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
+                    />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )
+      ) : tab === 'training' ? (
         trainingItems.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
             No Morocco Training Programme applications submitted yet.
