@@ -270,9 +270,6 @@ export function HudawiProfileStudioPage() {
           <h1 className="font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
             Profile Studio
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            DHIU – Unified CV Profile for Hudawi Graduates · Complete all sections to generate your standardised A4 CV.
-          </p>
         </div>
       </div>
 

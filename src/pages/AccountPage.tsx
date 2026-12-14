@@ -109,9 +109,6 @@ export function AccountPage({ title }: { title: string }) {
               <p className="font-display text-sm font-bold text-slate-900 sm:text-base">
                 Complete Your CV Profile &amp; DHIU Verification
               </p>
-              <p className="mt-0.5 text-xs text-slate-600">
-                Fill out the Profile Studio form, submit your DHIU admission details for verification, and generate your standardised A4 CV.
-              </p>
             </div>
           </div>
           <Link
@@ -136,7 +133,7 @@ export function AccountPage({ title }: { title: string }) {
                 {title}
               </h1>
               <p className="mt-1 text-sm text-slate-600">
-                Welcome back, <strong className="text-slate-900">{profile?.full_name}</strong> · {profile?.email}
+                Welcome back, <strong className="text-slate-900">{profile?.full_name}</strong>
               </p>
             </div>
 
@@ -199,9 +196,6 @@ export function AccountPage({ title }: { title: string }) {
             <h2 className="font-display text-lg font-bold text-slate-900">
               Eligible Published Opportunities
             </h2>
-            <p className="text-xs text-slate-500">
-              Live opportunities matched to your account category.
-            </p>
           </div>
           <Link to="/jobs" className="text-xs font-semibold text-edu-600 hover:underline">
             View all →

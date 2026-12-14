@@ -66,9 +66,6 @@ export function NotificationsPage() {
           <h1 className="font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
             Notifications
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            In-app updates for your verification, applications, and platform activity.
-          </p>
         </div>
 
         {unreadCount > 0 && (

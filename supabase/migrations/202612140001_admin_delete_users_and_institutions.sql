@@ -24,8 +24,8 @@ begin
   end if;
 
   -- Clear ON DELETE RESTRICT references before removing profiles / auth users.
-  update public.verification_requests
-  set reviewed_by = null
+  update public.verification_records
+  set reviewed_by = v_admin
   where reviewed_by = any(p_user_ids);
 
   update public.institutions

@@ -279,7 +279,7 @@ export function OpportunityDirectoryPage({
       <div className="mx-auto max-w-6xl space-y-5">
         {/* Top White Pill Search Bar (matching reference image) */}
         <div className="flex flex-col gap-2 rounded-3xl border border-slate-100 bg-white p-2.5 shadow-sm sm:flex-row sm:items-center sm:rounded-full">
-          {opportunityType !== 'exchange' && (
+          {opportunityType !== 'exchange' && opportunityType !== 'dora' && (
             <div
               ref={locationMenuRef}
               className="relative sm:w-52 sm:border-r sm:border-slate-200"
