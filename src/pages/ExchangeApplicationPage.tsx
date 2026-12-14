@@ -1,3 +1,4 @@
+import { cleanupProgrammeFiles, uploadProgrammeFiles } from '../services/documents/programmeDocuments'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Download, ShieldCheck, Upload } from 'lucide-react'
@@ -14,6 +15,7 @@ import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
 interface UploadedMeta {
   fileName: string
   fileSize: number
+  file: File
 }
 
 export function ExchangeApplicationPage() {
@@ -111,7 +113,7 @@ export function ExchangeApplicationPage() {
       setError(`${file.name} exceeds ${maxMb} MB limit.`)
       return
     }
-    setter({ fileName: file.name, fileSize: file.size })
+    setter({ fileName: file.name, fileSize: file.size, file })
   }
 
   function exportSubmittedPdf(refNo: string) {
@@ -269,17 +271,35 @@ export function ExchangeApplicationPage() {
       declaration: { agreed, declName, declDate, declSig },
     }
 
-    if (supabase) {
-      await supabase.from('programme_applications').insert({
+    if (!supabase) {
+      setError('The application service is unavailable. Please try again later.')
+      setSubmitting(false)
+      return
+    }
+    if (!session?.user) {
+      setError('Please sign in before submitting your application and documents.')
+      setSubmitting(false)
+      return
+    }
+    const uploadedIds: string[] = []
+    try {
+      const uploadedFormData = await uploadProgrammeFiles(formData, uploadedIds)
+      const { error: submitError } = await supabase.from('programme_applications').insert({
         programme_type: 'exchange',
         reference_number: refNo,
         applicant_id: session?.user.id ?? null,
         applicant_name: fullName,
         applicant_email: profile?.email ?? session?.user.email ?? '',
         intake_label: `${selectedUniversity} (${intakeTerm})`,
-        form_data: formData,
+        form_data: uploadedFormData,
         status: 'submitted',
       })
+      if (submitError) throw submitError
+    } catch (err) {
+      await cleanupProgrammeFiles(uploadedIds)
+      setError(err instanceof Error ? `Could not submit your application: ${err.message}` : 'Could not submit your application. Please try again.')
+      setSubmitting(false)
+      return
     }
 
     setSubmittedRef(refNo)
@@ -371,6 +391,12 @@ export function ExchangeApplicationPage() {
           documents. Submission of an application does not guarantee selection.
         </p>
       </div>
+
+      {!session?.user && (
+        <p className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
+          Please <Link className="font-semibold underline" to="/login">sign in</Link> before filling this form so your documents can be uploaded securely.
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm font-medium text-red-800">

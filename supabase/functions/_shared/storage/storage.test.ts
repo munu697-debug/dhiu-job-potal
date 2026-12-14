@@ -115,6 +115,14 @@ describe('Backblaze B2 Presigned URLs & S3 Operations', () => {
 })
 
 describe('File Storage Security & Validation', () => {
+  it('rejects invalid declared file sizes', () => {
+    for (const fileSize of [NaN, Infinity, 1.5, 0, -1]) {
+      expect(() => validateUploadInput({
+        documentType: 'cv', originalFilename: 'cv.pdf',
+        mimeType: 'application/pdf', fileSize,
+      })).toThrow(/file size/i)
+    }
+  })
   it('rejects disallowed file extensions and MIME types', () => {
     expect(() =>
       validateUploadInput({

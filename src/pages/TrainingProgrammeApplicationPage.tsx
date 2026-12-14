@@ -1,3 +1,4 @@
+import { cleanupProgrammeFiles, uploadProgrammeFiles } from '../services/documents/programmeDocuments'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Download, FileText, ShieldCheck, Upload } from 'lucide-react'
@@ -18,6 +19,7 @@ interface UploadedDocInfo {
   fileName: string
   fileSize: number
   mimeType: string
+  file: File
 }
 
 export function TrainingProgrammeApplicationPage({
@@ -122,6 +124,7 @@ export function TrainingProgrammeApplicationPage({
       fileName: file.name,
       fileSize: file.size,
       mimeType: file.type,
+      file,
     }
     if (kind === 'photo') setPhotoDoc(info)
     else if (kind === 'arabic_cv') setArabicCvDoc(info)
@@ -180,17 +183,35 @@ export function TrainingProgrammeApplicationPage({
       declaration: { agreed, declarationName, declarationDate, signature },
     }
 
-    if (supabase) {
-      await supabase.from('training_programme_applications').insert({
+    if (!supabase) {
+      setError('The application service is unavailable. Please try again later.')
+      setSubmitting(false)
+      return
+    }
+    if (!session?.user) {
+      setError('Please sign in before submitting your application and documents.')
+      setSubmitting(false)
+      return
+    }
+    const uploadedIds: string[] = []
+    try {
+      const uploadedFormData = await uploadProgrammeFiles(formData, uploadedIds)
+      const { error: submitError } = await supabase.from('training_programme_applications').insert({
         reference_number: refNumber,
         applicant_id: session?.user.id ?? null,
         intake_year: intakeYear,
         dhiu_programme: dhiuProgramme,
         applicant_name: passportName,
         applicant_email: email,
-        form_data: formData,
+        form_data: uploadedFormData,
         status: 'submitted',
       })
+      if (submitError) throw submitError
+    } catch (err) {
+      await cleanupProgrammeFiles(uploadedIds)
+      setError(err instanceof Error ? `Could not submit your application: ${err.message}` : 'Could not submit your application. Please try again.')
+      setSubmitting(false)
+      return
     }
 
     setSubmittedRef(refNumber)
@@ -317,6 +338,12 @@ export function TrainingProgrammeApplicationPage({
           Mohammed VI Institute, Morocco, and are accessible only to authorised OGEA/DHIU personnel.
         </p>
       </div>
+
+      {!session?.user && (
+        <p className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
+          Please <Link className="font-semibold underline" to="/login">sign in</Link> before filling this form so your documents can be uploaded securely.
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm font-medium text-red-800">
@@ -730,6 +757,7 @@ export function TrainingProgrammeApplicationPage({
                             fileName: file.name,
                             fileSize: file.size,
                             mimeType: file.type,
+                            file,
                           },
                         }))
                       }}

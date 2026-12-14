@@ -27,25 +27,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let alive = true
     let request = 0
     let loadedUserId: string | null = null
+    let loadingUserId: string | null = null
 
     async function load(next: Session | null, force = false) {
-      const current = ++request
       if (!next) {
+        request++
         loadedUserId = null
+        loadingUserId = null
         if (alive) { setSession(null); setProfile(null); setRole(null); setLoading(false) }
         return
       }
-      if (!force && loadedUserId === next.user.id) {
+      if (!force && (loadedUserId === next.user.id || loadingUserId === next.user.id)) {
         if (alive) setSession(next)
         return
       }
+      const current = ++request
+      loadingUserId = next.user.id
       if (alive) { setLoading(true); setSession(next) }
       const [profileResult, roleResult] = await Promise.all([
         client.from('profiles').select('id,full_name,email,phone,account_status').eq('id', next.user.id).single(),
         client.from('user_roles').select('role').eq('user_id', next.user.id).single(),
       ])
       if (!alive || current !== request) return
-      loadedUserId = next.user.id
+      loadingUserId = null
+      loadedUserId = profileResult.error || roleResult.error ? null : next.user.id
       setProfile(profileResult.data as AccountProfile | null)
       setRole((roleResult.data?.role as AccountRole) ?? null)
       setError(accountError(profileResult.error?.message ?? roleResult.error?.message ?? null))

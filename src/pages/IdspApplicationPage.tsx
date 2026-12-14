@@ -1,3 +1,4 @@
+import { cleanupProgrammeFiles, uploadProgrammeFiles } from '../services/documents/programmeDocuments'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, Download, ExternalLink, ShieldCheck, Upload } from 'lucide-react'
@@ -16,6 +17,7 @@ import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
 interface UploadedMeta {
   fileName: string
   fileSize: number
+  file: File
 }
 
 export function IdspApplicationPage({ previewMode = false }: { previewMode?: boolean } = {}) {
@@ -102,7 +104,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
       setError(`${file.name} must be a PDF file.`)
       return
     }
-    setter({ fileName: file.name, fileSize: file.size })
+    setter({ fileName: file.name, fileSize: file.size, file })
   }
 
   function validateStep(targetStep: number): boolean {
@@ -272,17 +274,35 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
       selfDeclared,
     }
 
-    if (supabase) {
-      await supabase.from('programme_applications').insert({
+    if (!supabase) {
+      setError('The application service is unavailable. Please try again later.')
+      setSubmitting(false)
+      return
+    }
+    if (!session?.user) {
+      setError('Please sign in before submitting your application and documents.')
+      setSubmitting(false)
+      return
+    }
+    const uploadedIds: string[] = []
+    try {
+      const uploadedFormData = await uploadProgrammeFiles(formData, uploadedIds)
+      const { error: submitError } = await supabase.from('programme_applications').insert({
         programme_type: 'idsp',
         reference_number: refNo,
         applicant_id: session?.user.id ?? null,
         applicant_name: fullName,
         applicant_email: personalEmail,
         intake_label: cfgRecord.config.cycle,
-        form_data: formData,
+        form_data: uploadedFormData,
         status: 'submitted',
       })
+      if (submitError) throw submitError
+    } catch (err) {
+      await cleanupProgrammeFiles(uploadedIds)
+      setError(err instanceof Error ? `Could not submit your application: ${err.message}` : 'Could not submit your application. Please try again.')
+      setSubmitting(false)
+      return
     }
 
     setSubmittedRef(refNo)
@@ -382,6 +402,12 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
           ))}
         </div>
       </div>
+
+      {!session?.user && (
+        <p className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
+          Please <Link className="font-semibold underline" to="/login">sign in</Link> before filling this form so your documents can be uploaded securely.
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm font-medium text-red-800">

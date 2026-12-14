@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
       const { documentId, success } = body as { documentId: string; success: boolean }
       const { data: doc, error: findErr } = await adminClient
         .from('documents')
-        .select('id, owner_id')
+        .select('id, owner_id, object_key, mime_type, file_size, upload_status')
         .eq('id', documentId)
         .single()
 
@@ -65,10 +65,25 @@ Deno.serve(async (req) => {
         })
       }
 
-      await adminClient
+      if (typeof success !== 'boolean' || doc.upload_status !== 'pending') {
+        return new Response(JSON.stringify({ error: 'Invalid upload confirmation' }), {
+          status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        })
+      }
+      if (success) {
+        const metadata = await storage.getFileMetadata(doc.object_key)
+        if (!metadata || metadata.contentLength !== doc.file_size || metadata.contentType !== doc.mime_type) {
+          return new Response(JSON.stringify({ error: 'Uploaded file could not be verified' }), {
+            status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          })
+        }
+      }
+      const { error: updateError } = await adminClient
         .from('documents')
         .update({ upload_status: success ? 'uploaded' : 'failed' })
         .eq('id', documentId)
+        .eq('upload_status', 'pending')
+      if (updateError) throw updateError
 
       return new Response(JSON.stringify({ ok: true }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -90,11 +105,12 @@ Deno.serve(async (req) => {
         })
       }
 
-      const { count } = await adminClient
+      const { count, error: countError } = await adminClient
         .from('application_documents')
         .select('id', { count: 'exact', head: true })
         .eq('document_id', documentId)
 
+      if (countError) throw countError
       if ((count ?? 0) > 0) {
         return new Response(
           JSON.stringify({
@@ -104,8 +120,20 @@ Deno.serve(async (req) => {
         )
       }
 
+      const { count: programmeCount, error: programmeCountError } = await adminClient
+        .from('programme_document_links')
+        .select('id', { count: 'exact', head: true })
+        .eq('document_id', documentId)
+      if (programmeCountError) throw programmeCountError
+      if ((programmeCount ?? 0) > 0) {
+        return new Response(JSON.stringify({ error: 'This document is attached to a submitted application and cannot be deleted' }), {
+          status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        })
+      }
+
+      const { error: deleteError } = await adminClient.from('documents').delete().eq('id', documentId)
+      if (deleteError) throw deleteError
       await storage.deleteFile(doc.object_key)
-      await adminClient.from('documents').delete().eq('id', documentId)
 
       return new Response(JSON.stringify({ ok: true }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

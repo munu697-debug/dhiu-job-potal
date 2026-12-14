@@ -63,7 +63,7 @@ export async function uploadPrivateDocument(
     body: file,
   })
 
-  await supabase.functions.invoke('upload-document', {
+  const { data: confirmation, error: confirmError } = await supabase.functions.invoke<{ ok?: boolean; error?: string }>('upload-document', {
     body: {
       action: 'confirm',
       documentId: data.documentId,
@@ -74,12 +74,18 @@ export async function uploadPrivateDocument(
   if (!putRes.ok) {
     throw new Error('File upload to private storage failed.')
   }
+  if (confirmError || !confirmation?.ok) {
+    throw new Error(confirmation?.error ?? confirmError?.message ?? 'Could not verify the uploaded file.')
+  }
 
   return { documentId: data.documentId }
 }
 
 export async function openSignedDocument(documentId: string): Promise<void> {
   if (!supabase) throw new Error('Supabase is not configured.')
+  const windowRef = window.open('', '_blank')
+  if (!windowRef) throw new Error('Please allow pop-ups to open the document.')
+  try {
   const { data, error } = await supabase.functions.invoke<{
     downloadUrl: string
     error?: string
@@ -91,7 +97,12 @@ export async function openSignedDocument(documentId: string): Promise<void> {
     throw new Error(error?.message ?? data?.error ?? 'Unable to generate download link.')
   }
 
-  window.open(data.downloadUrl, '_blank', 'noopener,noreferrer')
+  windowRef.opener = null
+  windowRef.location.replace(data.downloadUrl)
+  } catch (error) {
+    windowRef.close()
+    throw error
+  }
 }
 
 export async function removeUnusedDocument(documentId: string): Promise<void> {

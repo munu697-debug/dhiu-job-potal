@@ -52,6 +52,7 @@ const BADGE_COLORS = [
   'bg-sky-500 text-white',
   'bg-emerald-500 text-white',
 ]
+const EMPTY_OPPORTUNITIES: Opportunity[] = []
 
 export function OpportunityDirectoryPage({
   opportunityType,
@@ -64,6 +65,7 @@ export function OpportunityDirectoryPage({
   const [searchParams, setSearchParams] = useSearchParams()
   const [selectedOpp, setSelectedOpp] = useState<Opportunity | null>(null)
   const [myDocs, setMyDocs] = useState<UserDocument[]>([])
+  const documentsLoadedFor = useRef<string | null>(null)
   const [selectedDocId, setSelectedDocId] = useState('')
   const [coverLetter, setCoverLetter] = useState('')
   const [applying, setApplying] = useState(false)
@@ -85,13 +87,18 @@ export function OpportunityDirectoryPage({
   }, [opportunityType])
 
   useEffect(() => {
-    if (!inDashboard || !session?.user.id) return
+    const userId = session?.user.id
+    if (!inDashboard || !userId || !selectedOpp?.id || documentsLoadedFor.current === userId) return
+    let active = true
     void listMyDocuments().then((docs) => {
+      if (!active) return
+      documentsLoadedFor.current = userId
       setMyDocs(docs)
       const firstCv = docs.find((d) => d.document_type === 'cv') ?? docs[0]
       if (firstCv) setSelectedDocId(firstCv.id)
     })
-  }, [inDashboard, session?.user.id])
+    return () => { active = false }
+  }, [inDashboard, session?.user.id, selectedOpp?.id])
 
   async function handleModalApply(e: FormEvent) {
     e.preventDefault()
@@ -135,26 +142,17 @@ export function OpportunityDirectoryPage({
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
-  const [typeOpportunities, setTypeOpportunities] = useState<Opportunity[]>(
-    () => getCachedPublishedOpportunities({ type: opportunityType }) ?? [],
-  )
-  const [loading, setLoading] = useState(
-    () => getCachedPublishedOpportunities({ type: opportunityType }) === null,
-  )
+  const [loadedOpportunities, setLoadedOpportunities] = useState<{ type: OpportunityType; data: Opportunity[] } | null>(null)
+  const cachedOpportunities = getCachedPublishedOpportunities({ type: opportunityType })
+  const currentResults = loadedOpportunities?.type === opportunityType ? loadedOpportunities.data : null
+  const typeOpportunities = currentResults ?? cachedOpportunities ?? EMPTY_OPPORTUNITIES
+  const loading = currentResults === null && cachedOpportunities === null
 
   useEffect(() => {
     let active = true
-    const cached = getCachedPublishedOpportunities({ type: opportunityType })
-    if (cached) {
-      setTypeOpportunities(cached)
-      setLoading(false)
-    } else {
-      setLoading(true)
-    }
     void fetchPublishedOpportunities({ type: opportunityType }).then((data) => {
       if (active) {
-        setTypeOpportunities(data)
-        setLoading(false)
+        setLoadedOpportunities({ type: opportunityType, data })
       }
     })
     return () => {

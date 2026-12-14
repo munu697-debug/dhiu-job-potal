@@ -31,6 +31,7 @@ interface AdminAppRow {
 }
 
 interface TrainingAppRow {
+  form_data: unknown
   id: string
   reference_number: string
   intake_year: number
@@ -43,6 +44,7 @@ interface TrainingAppRow {
 }
 
 interface ProgrammeAdminRow {
+  form_data: unknown
   id: string
   programme_type: 'exchange' | 'idsp' | 'training'
   reference_number: string
@@ -54,6 +56,34 @@ interface ProgrammeAdminRow {
   allocated_department: string | null
   internal_notes: string | null
   created_at: string
+}
+
+function ProgrammeDocuments({ formData }: { formData: unknown }) {
+  const [error, setError] = useState('')
+  const files: { id: string; name: string }[] = []
+  let oldFiles = 0
+  function collect(value: unknown) {
+    if (!value || typeof value !== 'object') return
+    if (Array.isArray(value)) { value.forEach(collect); return }
+    const record = value as Record<string, unknown>
+    if (typeof record.fileName === 'string') {
+      if (typeof record.documentId === 'string') files.push({ id: record.documentId, name: record.fileName })
+      else oldFiles++
+      return
+    }
+    Object.values(record).forEach(collect)
+  }
+  collect(formData)
+  return <div className="w-full space-y-2 border-t border-slate-100 pt-3">
+    <p className="text-xs font-semibold text-slate-700">Application documents</p>
+    {files.map((file) => <button key={file.id} type="button" className="mr-2 rounded-full border border-slate-200 px-3 py-1 text-xs text-edu-700" onClick={() => {
+      setError('')
+      void openSignedDocument(file.id).catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not open document.'))
+    }}><Download className="mr-1 inline h-3 w-3" />{file.name}</button>)}
+    {oldFiles > 0 && <p className="text-xs text-amber-700">Some files from this older application were not uploaded and must be requested again.</p>}
+    {files.length === 0 && oldFiles === 0 && <p className="text-xs text-slate-500">No documents attached.</p>}
+    {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+  </div>
 }
 
 const PROGRAMME_ADMIN_STATUSES = [
@@ -234,7 +264,7 @@ export function AdminApplicationsPage() {
     void supabase
       .from('programme_applications')
       .select(
-        'id,programme_type,reference_number,applicant_name,applicant_email,intake_label,status,allocated_institution,allocated_department,internal_notes,created_at',
+        'id,programme_type,reference_number,applicant_name,applicant_email,intake_label,status,allocated_institution,allocated_department,internal_notes,created_at,form_data',
       )
       .order('created_at', { ascending: false })
       .limit(100)
@@ -264,7 +294,7 @@ export function AdminApplicationsPage() {
     let active = true
     void supabase
       .from('training_programme_applications')
-      .select('id,reference_number,intake_year,dhiu_programme,applicant_name,applicant_email,status,internal_notes,created_at')
+      .select('id,reference_number,intake_year,dhiu_programme,applicant_name,applicant_email,status,internal_notes,created_at,form_data')
       .order('created_at', { ascending: false })
       .limit(100)
       .then(({ data }) => {
@@ -412,6 +442,7 @@ export function AdminApplicationsPage() {
                     />
                   </div>
                 )}
+                <ProgrammeDocuments formData={row.form_data} />
               </div>
             ))}
           </div>
@@ -451,6 +482,7 @@ export function AdminApplicationsPage() {
                     </option>
                   ))}
                 </select>
+                <ProgrammeDocuments formData={row.form_data} />
               </div>
             ))}
           </div>

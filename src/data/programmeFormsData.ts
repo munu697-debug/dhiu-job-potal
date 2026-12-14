@@ -209,18 +209,27 @@ export function getTrainingProgrammes(
 }
 
 const LOCAL_CONFIG_PREFIX = 'dhiu_programme_config_'
+const configRequests = new Map<ProgrammeFormType, Promise<{ is_open: boolean; config: Record<string, unknown> } | null>>()
 
 export async function loadProgrammeConfig<T>(
   type: ProgrammeFormType,
   fallback: ProgrammeConfigRecord<T>,
 ): Promise<ProgrammeConfigRecord<T>> {
   if (supabase) {
-    const { data, error } = await supabase
-      .from('programme_form_configs')
-      .select('is_open,config')
-      .eq('programme_type', type)
-      .maybeSingle()
-    if (!error && data) {
+    let request = configRequests.get(type)
+    if (!request) {
+      const client = supabase
+      request = (async () => {
+        const { data, error } = await client.from('programme_form_configs')
+          .select('is_open,config').eq('programme_type', type).maybeSingle()
+        return !error && data ? { is_open: Boolean(data.is_open), config: data.config as Record<string, unknown> } : null
+      })()
+      configRequests.set(type, request)
+      const clear = () => { if (configRequests.get(type) === request) configRequests.delete(type) }
+      void request.then(clear, clear)
+    }
+    const data = await request
+    if (data) {
       return {
         is_open: Boolean(data.is_open),
         config: { ...fallback.config, ...(data.config as Partial<T>) },
@@ -246,6 +255,7 @@ export async function saveProgrammeConfig<T>(
   type: ProgrammeFormType,
   record: ProgrammeConfigRecord<T>,
 ): Promise<string | null> {
+  configRequests.delete(type)
   try {
     localStorage.setItem(`${LOCAL_CONFIG_PREFIX}${type}`, JSON.stringify(record))
   } catch {

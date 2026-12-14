@@ -46,7 +46,9 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
   const navigate = useNavigate()
   const location = useLocation()
 
-  if (session && role) return <Navigate to={dashboardPath(role)} replace />
+  const from = (location.state as { from?: string } | null)?.from
+  const returnTo = from?.startsWith('/') && !from.startsWith('//') ? from : null
+  if (session && !session.user.is_anonymous && role) return <Navigate to={returnTo ?? dashboardPath(role)} replace />
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -78,7 +80,7 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
         if (error) throw error
         if (data.session) {
           await refresh()
-          navigate('/account', { replace: true })
+          navigate(returnTo ?? '/account', { replace: true })
           return
         }
         setMessage(
@@ -88,8 +90,7 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
         const { error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw error
         await refresh()
-        const from = (location.state as { from?: string } | null)?.from
-        navigate(from?.startsWith('/') && !from.startsWith('//') ? from : '/account', {
+        navigate(returnTo ?? '/account', {
           replace: true,
         })
       }
@@ -287,6 +288,7 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
             <Link
               className="font-semibold text-edu-600 hover:underline"
               to={mode === 'login' ? '/register' : '/login'}
+              state={returnTo ? { from: returnTo } : undefined}
             >
               {mode === 'login' ? 'Create an account' : 'Sign in'}
             </Link>

@@ -1,41 +1,46 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
 import { PublicLayout } from '../../components/layout/PublicLayout'
 import { HomePage } from '../../pages/HomePage'
-import { OpportunityDirectoryPage } from '../../pages/OpportunityDirectoryPage'
-import { OpportunityDetailPage } from '../../pages/OpportunityDetailPage'
-import { InstitutionsPage } from '../../pages/InstitutionsPage'
-import { AboutPage } from '../../pages/AboutPage'
-import { AuthEntryPage } from '../../pages/AuthEntryPage'
+
 import { AuthProvider } from '../../features/auth/AuthProvider'
 import { ProtectedRoute } from '../../features/auth/ProtectedRoute'
-import { AccountPage, AccountRedirect } from '../../pages/AccountPage'
-import { PasswordPage } from '../../pages/PasswordPage'
-import { AuthCallbackPage } from '../../pages/AuthCallbackPage'
-import { VerificationProfilePage } from '../../pages/VerificationProfilePage'
-import { AdminVerificationsPage } from '../../pages/AdminVerificationsPage'
-import { AdminLoginPage } from '../../pages/AdminLoginPage'
-import { AdminDashboardPage } from '../../pages/AdminDashboardPage'
-import { AdminInstitutionsPage } from '../../pages/AdminInstitutionsPage'
-import { AdminOpportunitiesPage } from '../../pages/AdminOpportunitiesPage'
-import { AdminUsersPage } from '../../pages/AdminUsersPage'
-import { AdminApplicationsPage } from '../../pages/AdminApplicationsPage'
-import { AdminNotificationsPage } from '../../pages/AdminNotificationsPage'
-import { AdminAuditLogsPage } from '../../pages/AdminAuditLogsPage'
-import { AdminReportsPage } from '../../pages/AdminReportsPage'
-import { AdminSettingsPage } from '../../pages/AdminSettingsPage'
-import { InstitutionDashboardPage } from '../../pages/InstitutionDashboardPage'
-import { InstitutionProfilePage } from '../../pages/InstitutionProfilePage'
-import { InstitutionOpportunitiesPage } from '../../pages/InstitutionOpportunitiesPage'
-import { InstitutionOpportunityFormPage } from '../../pages/InstitutionOpportunityFormPage'
-import { InstitutionApplicationsPage } from '../../pages/InstitutionApplicationsPage'
-import { MyApplicationsPage } from '../../pages/MyApplicationsPage'
-import { DocumentsPage } from '../../pages/DocumentsPage'
-import { HudawiProfileStudioPage } from '../../pages/HudawiProfileStudioPage'
-import { TrainingProgrammeApplicationPage } from '../../pages/TrainingProgrammeApplicationPage'
-import { ExchangeApplicationPage } from '../../pages/ExchangeApplicationPage'
-import { IdspApplicationPage } from '../../pages/IdspApplicationPage'
-import { NotificationsPage } from '../../pages/NotificationsPage'
+
 import { DashboardLayout } from '../../components/dashboard/DashboardLayout'
+
+const OpportunityDirectoryPage = lazy(() => import('../../pages/OpportunityDirectoryPage').then((module) => ({ default: module.OpportunityDirectoryPage })))
+const OpportunityDetailPage = lazy(() => import('../../pages/OpportunityDetailPage').then((module) => ({ default: module.OpportunityDetailPage })))
+const InstitutionsPage = lazy(() => import('../../pages/InstitutionsPage').then((module) => ({ default: module.InstitutionsPage })))
+const AboutPage = lazy(() => import('../../pages/AboutPage').then((module) => ({ default: module.AboutPage })))
+const AuthEntryPage = lazy(() => import('../../pages/AuthEntryPage').then((module) => ({ default: module.AuthEntryPage })))
+const AccountPage = lazy(() => import('../../pages/AccountPage').then((module) => ({ default: module.AccountPage })))
+const AccountRedirect = lazy(() => import('../../pages/AccountPage').then((module) => ({ default: module.AccountRedirect })))
+const PasswordPage = lazy(() => import('../../pages/PasswordPage').then((module) => ({ default: module.PasswordPage })))
+const AuthCallbackPage = lazy(() => import('../../pages/AuthCallbackPage').then((module) => ({ default: module.AuthCallbackPage })))
+const VerificationProfilePage = lazy(() => import('../../pages/VerificationProfilePage').then((module) => ({ default: module.VerificationProfilePage })))
+const AdminVerificationsPage = lazy(() => import('../../pages/AdminVerificationsPage').then((module) => ({ default: module.AdminVerificationsPage })))
+const AdminLoginPage = lazy(() => import('../../pages/AdminLoginPage').then((module) => ({ default: module.AdminLoginPage })))
+const AdminDashboardPage = lazy(() => import('../../pages/AdminDashboardPage').then((module) => ({ default: module.AdminDashboardPage })))
+const AdminInstitutionsPage = lazy(() => import('../../pages/AdminInstitutionsPage').then((module) => ({ default: module.AdminInstitutionsPage })))
+const AdminOpportunitiesPage = lazy(() => import('../../pages/AdminOpportunitiesPage').then((module) => ({ default: module.AdminOpportunitiesPage })))
+const AdminUsersPage = lazy(() => import('../../pages/AdminUsersPage').then((module) => ({ default: module.AdminUsersPage })))
+const AdminApplicationsPage = lazy(() => import('../../pages/AdminApplicationsPage').then((module) => ({ default: module.AdminApplicationsPage })))
+const AdminNotificationsPage = lazy(() => import('../../pages/AdminNotificationsPage').then((module) => ({ default: module.AdminNotificationsPage })))
+const AdminAuditLogsPage = lazy(() => import('../../pages/AdminAuditLogsPage').then((module) => ({ default: module.AdminAuditLogsPage })))
+const AdminReportsPage = lazy(() => import('../../pages/AdminReportsPage').then((module) => ({ default: module.AdminReportsPage })))
+const AdminSettingsPage = lazy(() => import('../../pages/AdminSettingsPage').then((module) => ({ default: module.AdminSettingsPage })))
+const InstitutionDashboardPage = lazy(() => import('../../pages/InstitutionDashboardPage').then((module) => ({ default: module.InstitutionDashboardPage })))
+const InstitutionProfilePage = lazy(() => import('../../pages/InstitutionProfilePage').then((module) => ({ default: module.InstitutionProfilePage })))
+const InstitutionOpportunitiesPage = lazy(() => import('../../pages/InstitutionOpportunitiesPage').then((module) => ({ default: module.InstitutionOpportunitiesPage })))
+const InstitutionOpportunityFormPage = lazy(() => import('../../pages/InstitutionOpportunityFormPage').then((module) => ({ default: module.InstitutionOpportunityFormPage })))
+const InstitutionApplicationsPage = lazy(() => import('../../pages/InstitutionApplicationsPage').then((module) => ({ default: module.InstitutionApplicationsPage })))
+const MyApplicationsPage = lazy(() => import('../../pages/MyApplicationsPage').then((module) => ({ default: module.MyApplicationsPage })))
+const DocumentsPage = lazy(() => import('../../pages/DocumentsPage').then((module) => ({ default: module.DocumentsPage })))
+const HudawiProfileStudioPage = lazy(() => import('../../pages/HudawiProfileStudioPage').then((module) => ({ default: module.HudawiProfileStudioPage })))
+const TrainingProgrammeApplicationPage = lazy(() => import('../../pages/TrainingProgrammeApplicationPage').then((module) => ({ default: module.TrainingProgrammeApplicationPage })))
+const ExchangeApplicationPage = lazy(() => import('../../pages/ExchangeApplicationPage').then((module) => ({ default: module.ExchangeApplicationPage })))
+const IdspApplicationPage = lazy(() => import('../../pages/IdspApplicationPage').then((module) => ({ default: module.IdspApplicationPage })))
+const NotificationsPage = lazy(() => import('../../pages/NotificationsPage').then((module) => ({ default: module.NotificationsPage })))
 
 function NotFoundPage() {
   return (
@@ -60,6 +65,7 @@ export function AppRouter() {
   return (
     <BrowserRouter>
       <AuthProvider>
+      <Suspense fallback={<div className="mx-auto max-w-4xl p-10" role="status">Loading page...</div>}>
       <Routes>
         <Route element={<PublicLayout />}>
           <Route path="/" element={<HomePage />} />
@@ -83,6 +89,7 @@ export function AppRouter() {
               />
             }
           />
+          <Route element={<ProtectedRoute allowed={['hudawi', 'degree_student', 'pg_student', 'institution', 'admin']} />}>
           <Route
             path="/training-programme/apply"
             element={<TrainingProgrammeApplicationPage />}
@@ -95,6 +102,7 @@ export function AppRouter() {
             path="/idsp/apply"
             element={<IdspApplicationPage />}
           />
+          </Route>
           <Route
             path="/programmes"
             element={
@@ -184,6 +192,7 @@ export function AppRouter() {
           <Route element={<ProtectedRoute allowed={['admin']} />}><Route path="/secure-admin/settings" element={<AdminSettingsPage />} /></Route>
         </Route>
       </Routes>
+      </Suspense>
       </AuthProvider>
     </BrowserRouter>
   )

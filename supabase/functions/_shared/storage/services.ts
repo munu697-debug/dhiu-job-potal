@@ -59,7 +59,7 @@ export function validateUploadInput(params: {
     throw new Error('Allowed formats: PDF, DOC, DOCX, JPG, PNG')
   }
 
-  if (!params.fileSize || params.fileSize <= 0 || params.fileSize > MAX_FILE_BYTES) {
+  if (!Number.isSafeInteger(params.fileSize) || params.fileSize <= 0 || params.fileSize > MAX_FILE_BYTES) {
     throw new Error('File size must not exceed 9 MB')
   }
 }
