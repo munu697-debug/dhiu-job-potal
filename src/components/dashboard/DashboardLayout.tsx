@@ -13,7 +13,6 @@ import {
   Home,
   LogOut,
   Menu,
-  Search,
   Settings,
   Shield,
   ShieldCheck,
@@ -23,7 +22,8 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../features/auth/AuthContext'
 import { supabase } from '../../lib/supabase/client'
-import type { AccountRole } from '../../features/auth/types'
+import { dashboardPath, type AccountRole } from '../../features/auth/types'
+import { DashboardSearch } from './DashboardSearch'
 
 interface NavItem {
   label: string
@@ -142,7 +142,7 @@ export function DashboardLayout() {
       <div>
         {/* Brand */}
         <div className="flex items-center justify-between px-6 py-7">
-          <Link to="/" className="flex items-center gap-3">
+          <Link to={role ? dashboardPath(role) : '/account'} className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-edu-600 shadow-sm">
               <GraduationCap className="h-5 w-5" />
             </span>
@@ -190,15 +190,17 @@ export function DashboardLayout() {
 
       {/* Bottom Sign Out & Footer */}
       <div className="space-y-4 px-5 pb-6">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void handleSignOut()}
-          className="flex w-full items-center gap-3 rounded-2xl bg-white/10 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/20 disabled:opacity-50"
-        >
-          <LogOut className="h-4 w-4" />
-          <span>{busy ? 'Signing out…' : 'Sign out'}</span>
-        </button>
+        <div className="border-t border-white/15 pt-4">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleSignOut()}
+            className="flex w-full items-center gap-3 rounded-2xl border border-white/25 bg-white/5 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/15 disabled:opacity-50"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>{busy ? 'Signing out…' : 'Sign out'}</span>
+          </button>
+        </div>
         <div className="px-1 text-[11px] leading-relaxed text-edu-100/80">
           <p className="font-semibold text-white/90">DHIU Career Connect</p>
           <p>Darul Huda Islamic University</p>
@@ -208,9 +210,9 @@ export function DashboardLayout() {
   )
 
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900">
+    <div className="flex min-h-screen bg-slate-50 text-slate-900 lg:gap-6 lg:p-5">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 lg:sticky lg:top-0 lg:block lg:h-screen">
+      <aside className="hidden w-64 shrink-0 overflow-hidden lg:sticky lg:top-5 lg:block lg:h-[calc(100vh-2.5rem)] lg:rounded-3xl lg:shadow-xl lg:shadow-edu-900/10">
         {sidebarContent}
       </aside>
 
@@ -226,9 +228,9 @@ export function DashboardLayout() {
       )}
 
       {/* Main Content Area */}
-      <div className="flex flex-1 flex-col min-w-0">
+      <div className="flex flex-1 flex-col min-w-0 lg:gap-5">
         {/* Top Bar */}
-        <header className="flex items-center justify-between gap-4 border-b border-slate-100 bg-white px-4 py-3.5 sm:px-8">
+        <header className="flex items-center justify-between gap-4 border-b border-slate-100 bg-white px-4 py-3.5 sm:px-8 lg:rounded-2xl lg:border-0 lg:px-6 lg:shadow-xs">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -244,15 +246,7 @@ export function DashboardLayout() {
           </div>
 
           {/* Search Pill (Desktop) */}
-          <div className="hidden max-w-sm flex-1 items-center gap-2 rounded-full bg-slate-100/90 px-4 py-2 md:flex">
-            <Search className="h-4 w-4 text-slate-400" />
-            <input
-              type="search"
-              placeholder="Search opportunities or status..."
-              aria-label="Search dashboard"
-              className="w-full bg-transparent text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none"
-            />
-          </div>
+          <DashboardSearch items={navItems} />
 
           {/* User & Notification Pill */}
           <div className="flex items-center gap-3">
@@ -323,7 +317,7 @@ export function DashboardLayout() {
         </header>
 
         {/* Page Body */}
-        <main className="flex-1 p-4 sm:p-8">
+        <main className="flex-1 p-4 sm:p-8 lg:p-2">
           <Outlet />
         </main>
       </div>

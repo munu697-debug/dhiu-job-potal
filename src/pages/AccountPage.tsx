@@ -1,6 +1,7 @@
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
-import { ArrowRight, Briefcase, CheckCircle2, Clock, ShieldCheck, Sparkles } from 'lucide-react'
+import { ArrowRight, Briefcase, CheckCircle2, Clock, ShieldCheck } from 'lucide-react'
+import cvAvatar from '../assets/cv-avatar.jpg'
 import { useAuth } from '../features/auth/AuthContext'
 import { dashboardPath } from '../features/auth/types'
 import { supabase } from '../lib/supabase/client'
@@ -99,12 +100,14 @@ export function AccountPage({ title }: { title: string }) {
       {role === 'hudawi' && !cvComplete && (
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-edu-200 bg-gradient-to-r from-edu-50 via-white to-sky-50 p-5 shadow-xs">
           <div className="flex items-start gap-3.5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-edu-600 text-white shadow-sm">
-              <Sparkles className="h-5 w-5" />
-            </span>
+            <img
+              src={cvAvatar}
+              alt="Hudawi CV"
+              className="h-12 w-12 shrink-0 rounded-full object-cover shadow-sm"
+            />
             <div>
               <p className="font-display text-sm font-bold text-slate-900 sm:text-base">
-                Complete Your Unified CV Profile &amp; DHIU Verification
+                Complete Your CV Profile &amp; DHIU Verification
               </p>
               <p className="mt-0.5 text-xs text-slate-600">
                 Fill out the Profile Studio form, submit your DHIU admission details for verification, and generate your standardised A4 CV.

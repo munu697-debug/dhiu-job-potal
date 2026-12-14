@@ -1,7 +1,21 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Settings } from 'lucide-react'
+import { Building2, KeyRound, Plus, Settings, X } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
+import {
+  DEFAULT_EXCHANGE_CONFIG,
+  DEFAULT_IDSP_CONFIG,
+  DEFAULT_INSTITUTION_CATEGORIES,
+  IDSP_DEPARTMENTS,
+  IDSP_INSTITUTIONS,
+  loadProgrammeConfig,
+  saveProgrammeConfig,
+  type ExchangeFormConfig,
+  type IdspFormConfig,
+  type InstitutionCategoryOption,
+  type ProgrammeConfigRecord,
+} from '../data/programmeFormsData'
+import type { InstitutionType } from '../types/opportunity'
 
 export function AdminSettingsPage() {
   const [supportEmail, setSupportEmail] = useState('ogea@dhiu.in')
@@ -11,6 +25,31 @@ export function AdminSettingsPage() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+
+  // Admin Password state
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [pwBusy, setPwBusy] = useState(false)
+  const [pwMessage, setPwMessage] = useState('')
+  const [pwError, setPwError] = useState('')
+
+  // Institutes & Departments state (shared with IDSEP & Exchange applications)
+  const [idspCfg, setIdspCfg] =
+    useState<ProgrammeConfigRecord<IdspFormConfig>>(DEFAULT_IDSP_CONFIG)
+  const [exchangeCfg, setExchangeCfg] =
+    useState<ProgrammeConfigRecord<ExchangeFormConfig>>(DEFAULT_EXCHANGE_CONFIG)
+  const [institutes, setInstitutes] = useState<string[]>(IDSP_INSTITUTIONS)
+  const [institutionCategories, setInstitutionCategories] = useState<
+    InstitutionCategoryOption[]
+  >(DEFAULT_INSTITUTION_CATEGORIES)
+  const [departments, setDepartments] = useState<string[]>(IDSP_DEPARTMENTS)
+  const [newInstitute, setNewInstitute] = useState('')
+  const [newCategoryLabel, setNewCategoryLabel] = useState('')
+  const [newCategoryBase, setNewCategoryBase] = useState<InstitutionType>('institute')
+  const [newDepartment, setNewDepartment] = useState('')
+  const [dirBusy, setDirBusy] = useState(false)
+  const [dirMessage, setDirMessage] = useState('')
+  const [dirError, setDirError] = useState('')
 
   useEffect(() => {
     if (!supabase) return
@@ -34,6 +73,35 @@ export function AdminSettingsPage() {
         }
         setLoading(false)
       })
+    void Promise.all([
+      loadProgrammeConfig('idsp', DEFAULT_IDSP_CONFIG),
+      loadProgrammeConfig('exchange', DEFAULT_EXCHANGE_CONFIG),
+    ]).then(([idspRec, exRec]) => {
+      if (!active) return
+      setIdspCfg(idspRec)
+      setExchangeCfg(exRec)
+      const mergedInst = Array.from(
+        new Set([
+          ...(idspRec.config.institutions ?? IDSP_INSTITUTIONS),
+          ...(exRec.config.institutions ?? []),
+        ]),
+      )
+      const mergedDept = Array.from(
+        new Set([
+          ...(idspRec.config.departments ?? IDSP_DEPARTMENTS),
+          ...(exRec.config.departments ?? []),
+        ]),
+      )
+      const savedCategories =
+        idspRec.config.institutionCategories ??
+        exRec.config.institutionCategories ??
+        DEFAULT_INSTITUTION_CATEGORIES
+      setInstitutes(mergedInst)
+      setInstitutionCategories(
+        savedCategories.length > 0 ? savedCategories : DEFAULT_INSTITUTION_CATEGORIES,
+      )
+      setDepartments(mergedDept)
+    })
     return () => {
       active = false
     }
@@ -68,6 +136,111 @@ export function AdminSettingsPage() {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function handlePasswordChange(e: FormEvent) {
+    e.preventDefault()
+    if (!supabase) return
+    setPwError('')
+    setPwMessage('')
+    if (newPassword.length < 8) {
+      setPwError('Password must be at least 8 characters long.')
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError('Passwords do not match.')
+      return
+    }
+    setPwBusy(true)
+    try {
+      const { error: updateErr } = await supabase.auth.updateUser({
+        password: newPassword,
+      })
+      if (updateErr) throw updateErr
+      setNewPassword('')
+      setConfirmPassword('')
+      setPwMessage('Admin password updated successfully.')
+    } catch (err) {
+      setPwError(err instanceof Error ? err.message : 'Failed to update password.')
+    } finally {
+      setPwBusy(false)
+    }
+  }
+
+  function addInstitute() {
+    const val = newInstitute.trim()
+    if (!val) return
+    if (!institutes.some((i) => i.toLowerCase() === val.toLowerCase())) {
+      setInstitutes((prev) => [...prev, val])
+    }
+    setNewInstitute('')
+  }
+
+  function addInstitutionCategory() {
+    const label = newCategoryLabel.trim()
+    if (!label) return
+    if (
+      !institutionCategories.some(
+        (c) => c.label.toLowerCase() === label.toLowerCase(),
+      )
+    ) {
+      const id = `${newCategoryBase}_${label
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_|_$/g, '')}`
+      setInstitutionCategories((prev) => [
+        ...prev,
+        { id, label, dbType: newCategoryBase },
+      ])
+    }
+    setNewCategoryLabel('')
+  }
+
+  function addDepartment() {
+    const val = newDepartment.trim()
+    if (!val) return
+    if (!departments.some((d) => d.toLowerCase() === val.toLowerCase())) {
+      setDepartments((prev) => [...prev, val])
+    }
+    setNewDepartment('')
+  }
+
+  async function saveInstitutesAndDepartments() {
+    setDirBusy(true)
+    setDirError('')
+    setDirMessage('')
+    const nextIdsp: ProgrammeConfigRecord<IdspFormConfig> = {
+      ...idspCfg,
+      config: {
+        ...idspCfg.config,
+        institutions: institutes,
+        institutionCategories,
+        departments,
+      },
+    }
+    const nextExchange: ProgrammeConfigRecord<ExchangeFormConfig> = {
+      ...exchangeCfg,
+      config: {
+        ...exchangeCfg.config,
+        institutions: institutes,
+        institutionCategories,
+        departments,
+      },
+    }
+    const [err1, err2] = await Promise.all([
+      saveProgrammeConfig('idsp', nextIdsp),
+      saveProgrammeConfig('exchange', nextExchange),
+    ])
+    setIdspCfg(nextIdsp)
+    setExchangeCfg(nextExchange)
+    if (err1 || err2) {
+      setDirError(err1 ?? err2 ?? 'Failed to save institutes and departments.')
+    } else {
+      setDirMessage(
+        'Institutes and departments saved. They are now active in IDSEP and Academic Exchange application forms.',
+      )
+    }
+    setDirBusy(false)
   }
 
   return (
@@ -166,6 +339,264 @@ export function AdminSettingsPage() {
           </button>
         </form>
       )}
+
+      {/* Change Admin Password */}
+      <form
+        onSubmit={handlePasswordChange}
+        className="space-y-4 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs sm:p-8"
+      >
+        <div className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
+          <KeyRound className="h-5 w-5 text-edu-600" />
+          Change Admin Password
+        </div>
+        <p className="text-xs text-slate-500">
+          Update the sign-in password for your DHIU Administrator account.
+        </p>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-xs font-semibold text-slate-700">
+            New Password
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Minimum 8 characters"
+              className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal focus:border-edu-600 focus:outline-none"
+            />
+          </label>
+          <label className="block text-xs font-semibold text-slate-700">
+            Confirm New Password
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Re-enter new password"
+              className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal focus:border-edu-600 focus:outline-none"
+            />
+          </label>
+        </div>
+
+        {pwError && (
+          <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs font-medium text-red-800">
+            {pwError}
+          </p>
+        )}
+        {pwMessage && (
+          <p role="status" className="rounded-xl bg-edu-50 p-3 text-xs font-medium text-edu-800">
+            {pwMessage}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={pwBusy}
+          className="rounded-full bg-edu-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
+        >
+          {pwBusy ? 'Updating…' : 'Update Password'}
+        </button>
+      </form>
+
+      {/* Institutes & Departments for Applications */}
+      <div className="space-y-5 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs sm:p-8">
+        <div>
+          <div className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
+            <Building2 className="h-5 w-5 text-edu-600" />
+            Institutes &amp; Departments (Applications)
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Add or remove institutes/campuses and departments. Changes apply directly to IDSEP and Academic Exchange application forms.
+          </p>
+        </div>
+
+        {/* Add Institute */}
+        <div className="space-y-2.5">
+          <p className="text-xs font-semibold text-slate-800">
+            Institutes / Campuses ({institutes.length})
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={newInstitute}
+              onChange={(e) => setNewInstitute(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  addInstitute()
+                }
+              }}
+              placeholder="Add new institute or campus..."
+              className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-edu-600 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={addInstitute}
+              className="inline-flex items-center gap-1 rounded-full bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add
+            </button>
+          </div>
+          <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto rounded-2xl border border-slate-100 bg-slate-50/70 p-3">
+            {institutes.map((inst) => (
+              <span
+                key={inst}
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-700"
+              >
+                {inst}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setInstitutes((prev) => prev.filter((item) => item !== inst))
+                  }
+                  aria-label={`Remove ${inst}`}
+                  className="text-slate-400 hover:text-red-600"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* Add Institution Category */}
+        <div className="space-y-2.5">
+          <p className="text-xs font-semibold text-slate-800">
+            Institution Categories ({institutionCategories.length})
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={newCategoryLabel}
+              onChange={(e) => setNewCategoryLabel(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  addInstitutionCategory()
+                }
+              }}
+              placeholder="Add new category (e.g. Arabic College, Research Centre)..."
+              className="min-w-52 flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-edu-600 focus:outline-none"
+            />
+            <select
+              value={newCategoryBase}
+              onChange={(e) => setNewCategoryBase(e.target.value as InstitutionType)}
+              aria-label="Base institution type"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:border-edu-600 focus:outline-none"
+            >
+              <option value="institute">Educational Institute</option>
+              <option value="mosque">Mosque</option>
+              <option value="smf">SMF</option>
+              <option value="other">Other Organisation</option>
+            </select>
+            <button
+              type="button"
+              onClick={addInstitutionCategory}
+              className="inline-flex items-center gap-1 rounded-full bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-100 bg-slate-50/70 p-3">
+            {institutionCategories.map((cat) => (
+              <span
+                key={cat.id}
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-700"
+              >
+                {cat.label}
+                {institutionCategories.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setInstitutionCategories((prev) =>
+                        prev.filter((item) => item.id !== cat.id),
+                      )
+                    }
+                    aria-label={`Remove ${cat.label}`}
+                    className="text-slate-400 hover:text-red-600"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* Add Department */}
+        <div className="space-y-2.5">
+          <p className="text-xs font-semibold text-slate-800">
+            Departments ({departments.length})
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={newDepartment}
+              onChange={(e) => setNewDepartment(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  addDepartment()
+                }
+              }}
+              placeholder="Add new department..."
+              className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-edu-600 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={addDepartment}
+              className="inline-flex items-center gap-1 rounded-full bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add
+            </button>
+          </div>
+          <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto rounded-2xl border border-slate-100 bg-slate-50/70 p-3">
+            {departments.map((dept) => (
+              <span
+                key={dept}
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-700"
+              >
+                {dept}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDepartments((prev) => prev.filter((item) => item !== dept))
+                  }
+                  aria-label={`Remove ${dept}`}
+                  className="text-slate-400 hover:text-red-600"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {dirError && (
+          <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs font-medium text-red-800">
+            {dirError}
+          </p>
+        )}
+        {dirMessage && (
+          <p role="status" className="rounded-xl bg-edu-50 p-3 text-xs font-medium text-edu-800">
+            {dirMessage}
+          </p>
+        )}
+
+        <button
+          type="button"
+          disabled={dirBusy}
+          onClick={() => void saveInstitutesAndDepartments()}
+          className="rounded-full bg-edu-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
+        >
+          {dirBusy ? 'Saving…' : 'Save Institutes & Departments'}
+        </button>
+      </div>
     </div>
   )
 }

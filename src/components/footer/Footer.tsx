@@ -1,14 +1,19 @@
 import { Link } from 'react-router-dom'
-import { GraduationCap, Mail, MapPin, ShieldCheck } from 'lucide-react'
+import { GraduationCap, Mail, MapPin } from 'lucide-react'
+import { useAuth } from '../../features/auth/AuthContext'
+import { dashboardPath } from '../../features/auth/types'
 
 export function Footer() {
+  const { session, role } = useAuth()
+  const logoTarget = role ? dashboardPath(role) : session ? '/account' : '/'
+
   return (
     <footer className="border-t border-slate-100 bg-slate-50/70">
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
           {/* Brand */}
           <div className="space-y-4">
-            <Link to="/" className="flex items-center gap-2.5">
+            <Link to={logoTarget} className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-edu-600 text-white">
                 <GraduationCap className="h-5 w-5" />
               </span>
@@ -19,10 +24,6 @@ export function Footer() {
             <p className="text-sm leading-relaxed text-slate-600">
               Centralised career, academic exchange, DORA, and internship platform connecting Darul Huda Islamic University graduates, students, and verified institutions.
             </p>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-edu-50 px-3 py-1 text-xs font-medium text-edu-700">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Verified Institutional Network
-            </div>
           </div>
 
           {/* Opportunities */}

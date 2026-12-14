@@ -1,5 +1,19 @@
 import { supabase } from '../lib/supabase/client'
 import { PG_DEPARTMENTS } from './unifiedCvOptions'
+import type { InstitutionType } from '../types/opportunity'
+
+export interface InstitutionCategoryOption {
+  id: string
+  label: string
+  dbType: InstitutionType
+}
+
+export const DEFAULT_INSTITUTION_CATEGORIES: InstitutionCategoryOption[] = [
+  { id: 'institute', label: 'Educational Institute', dbType: 'institute' },
+  { id: 'mosque', label: 'Mosque', dbType: 'mosque' },
+  { id: 'smf', label: 'SMF', dbType: 'smf' },
+  { id: 'other', label: 'Other Organisation', dbType: 'other' },
+]
 
 export type ProgrammeFormType = 'exchange' | 'idsp' | 'training'
 
@@ -69,6 +83,7 @@ export interface ExchangeFormConfig {
   benefitsNote: string
   universities: string[]
   institutions: string[]
+  institutionCategories?: InstitutionCategoryOption[]
   departments: string[]
   customQuestions: { id: string; prompt: string; required: boolean }[]
   customDocuments?: CustomDocumentField[]
@@ -85,6 +100,9 @@ export interface IdspFormConfig {
   requirePrevSemMarklist?: boolean
   requireNoc?: boolean
   requireLastSemMarklist?: boolean
+  institutions?: string[]
+  institutionCategories?: InstitutionCategoryOption[]
+  departments?: string[]
   customDocuments?: CustomDocumentField[]
 }
 
@@ -143,6 +161,9 @@ export const DEFAULT_IDSP_CONFIG: ProgrammeConfigRecord<IdspFormConfig> = {
     requirePrevSemMarklist: false,
     requireNoc: false,
     requireLastSemMarklist: false,
+    institutions: IDSP_INSTITUTIONS,
+    institutionCategories: DEFAULT_INSTITUTION_CATEGORIES,
+    departments: IDSP_DEPARTMENTS,
     customDocuments: [],
   },
 }

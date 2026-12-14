@@ -3,6 +3,12 @@ import { Link } from 'react-router-dom'
 import { Building2, CheckCircle2, Clock, ShieldAlert, XCircle } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthContext'
 import { supabase } from '../lib/supabase/client'
+import {
+  DEFAULT_IDSP_CONFIG,
+  DEFAULT_INSTITUTION_CATEGORIES,
+  loadProgrammeConfig,
+  type InstitutionCategoryOption,
+} from '../data/programmeFormsData'
 
 interface InstitutionRecord {
   id: string
@@ -51,6 +57,9 @@ export function InstitutionProfilePage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [categories, setCategories] = useState<InstitutionCategoryOption[]>(
+    DEFAULT_INSTITUTION_CATEGORIES,
+  )
 
   const userId = session?.user.id
 
@@ -91,6 +100,11 @@ export function InstitutionProfilePage() {
 
   useEffect(() => {
     void Promise.resolve().then(loadInstitution)
+    void loadProgrammeConfig('idsp', DEFAULT_IDSP_CONFIG).then((rec) => {
+      if (rec.config.institutionCategories?.length) {
+        setCategories(rec.config.institutionCategories)
+      }
+    })
   }, [loadInstitution])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -101,9 +115,12 @@ export function InstitutionProfilePage() {
     setError('')
     setNotice('')
 
+    const selectedCatId = String(form.get('institution_type') ?? 'institute')
+    const matchedCat = categories.find((c) => c.id === selectedCatId)
+
     const { error: rpcError } = await supabase.rpc('submit_institution_profile', {
       p_name: String(form.get('name') ?? '').trim(),
-      p_institution_type: String(form.get('institution_type') ?? 'institute'),
+      p_institution_type: matchedCat?.dbType ?? 'institute',
       p_official_email: String(form.get('official_email') ?? '').trim(),
       p_description: String(form.get('description') ?? '').trim() || null,
       p_phone: String(form.get('phone') ?? '').trim() || null,
@@ -192,10 +209,11 @@ export function InstitutionProfilePage() {
                   defaultValue={institution?.institution_type ?? 'institute'}
                   className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal text-slate-900 focus:border-edu-600 focus:outline-none disabled:bg-slate-50"
                 >
-                  <option value="institute">Educational Institute</option>
-                  <option value="mosque">Mosque</option>
-                  <option value="smf">SMF</option>
-                  <option value="other">Other Approved Organisation</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.label}
+                    </option>
+                  ))}
                 </select>
               </label>
             </div>

@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Building2, MapPin, ShieldCheck } from 'lucide-react'
-import { fetchApprovedInstitutions } from '../services/opportunities/opportunityService'
+import {
+  fetchApprovedInstitutions,
+  getCachedApprovedInstitutions,
+} from '../services/opportunities/opportunityService'
 import type { Institution, InstitutionType } from '../types/opportunity'
 
 const TYPE_LABELS: Record<InstitutionType | 'all', string> = {
@@ -13,8 +16,10 @@ const TYPE_LABELS: Record<InstitutionType | 'all', string> = {
 
 export function InstitutionsPage() {
   const [filter, setFilter] = useState<InstitutionType | 'all'>('all')
-  const [institutionsList, setInstitutionsList] = useState<Institution[]>([])
-  const [loading, setLoading] = useState(true)
+  const [institutionsList, setInstitutionsList] = useState<Institution[]>(
+    () => getCachedApprovedInstitutions() ?? [],
+  )
+  const [loading, setLoading] = useState(() => getCachedApprovedInstitutions() === null)
 
   useEffect(() => {
     let active = true

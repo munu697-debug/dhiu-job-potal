@@ -26,6 +26,36 @@ interface RecentRecord {
   submitted_details: { dhiu_id?: string }
 }
 
+interface ChartDay {
+  label: string
+  submitted: number
+  approved: number
+}
+
+function buildSmoothPath(pts: { x: number; y: number }[]): string {
+  if (pts.length === 0) return ''
+  if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)]
+    const p1 = pts[i]
+    const p2 = pts[i + 1]
+    const p3 = pts[Math.min(pts.length - 1, i + 2)]
+    const cp1x = p1.x + (p2.x - p0.x) / 6
+    const cp1y = p1.y + (p2.y - p0.y) / 6
+    const cp2x = p2.x - (p3.x - p1.x) / 6
+    const cp2y = p2.y - (p3.y - p1.y) / 6
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`
+  }
+  return d
+}
+
+function buildAreaPath(pts: { x: number; y: number }[], baselineY: number): string {
+  if (pts.length === 0) return ''
+  const line = buildSmoothPath(pts)
+  return `${line} L ${pts[pts.length - 1].x.toFixed(1)} ${baselineY} L ${pts[0].x.toFixed(1)} ${baselineY} Z`
+}
+
 function DonutStat({
   count,
   total,
@@ -85,9 +115,12 @@ export function AdminDashboardPage() {
   const [roleCounts, setRoleCounts] = useState({ hudawi: 0, degree: 0, pg: 0 })
   const [liveOpps, setLiveOpps] = useState<Opportunity[]>([])
   const [liveInsts, setLiveInsts] = useState<Institution[]>([])
-  const [chartDays, setChartDays] = useState<
-    { label: string; submitted: number; approved: number }[]
-  >([])
+  const [thisWeekDays, setThisWeekDays] = useState<ChartDay[]>([])
+  const [lastWeekDays, setLastWeekDays] = useState<ChartDay[]>([])
+  const [chartPeriod, setChartPeriod] = useState<'this_week' | 'last_week'>('this_week')
+  const [showSubmittedLine, setShowSubmittedLine] = useState(true)
+  const [showApprovedLine, setShowApprovedLine] = useState(true)
+  const [hoveredDayIndex, setHoveredDayIndex] = useState<number | null>(null)
 
   useEffect(() => {
     if (!supabase) return
@@ -95,12 +128,17 @@ export function AdminDashboardPage() {
     let active = true
 
     async function loadStats() {
+      const twoWeeksAgo = new Date()
+      twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 13)
+      twoWeeksAgo.setHours(0, 0, 0, 0)
+
       const [
         pendingRes,
         approvedRes,
         usersRes,
         instCountRes,
         recentRes,
+        chartRecordsRes,
         rolesRes,
         opps,
         insts,
@@ -123,6 +161,10 @@ export function AdminDashboardPage() {
           .select('id,verification_type,status,submitted_at,submitted_details')
           .order('submitted_at', { ascending: false })
           .limit(6),
+        client
+          .from('verification_records')
+          .select('status,submitted_at')
+          .gte('submitted_at', twoWeeksAgo.toISOString()),
         client.from('user_roles').select('role'),
         fetchPublishedOpportunities({ limit: 2 }),
         fetchApprovedInstitutions(4),
@@ -146,23 +188,37 @@ export function AdminDashboardPage() {
         pg: roleRows.filter((r) => r.role === 'pg_student').length,
       })
 
-      const days: { label: string; key: string; submitted: number; approved: number }[] = []
-      for (let i = 6; i >= 0; i--) {
-        const d = new Date()
-        d.setDate(d.getDate() - i)
-        const key = d.toISOString().slice(0, 10)
-        const label = d.toLocaleDateString(undefined, { weekday: 'short' })
-        days.push({ label, key, submitted: 0, approved: 0 })
-      }
-      for (const r of rows) {
-        const key = r.submitted_at.slice(0, 10)
-        const bucket = days.find((d) => d.key === key)
-        if (bucket) {
-          bucket.submitted += 1
-          if (r.status === 'approved') bucket.approved += 1
+      const chartRows = (chartRecordsRes.data ?? []) as {
+        status: string
+        submitted_at: string
+      }[]
+
+      function buildWeekBuckets(startOffsetDays: number): ChartDay[] {
+        const buckets: { label: string; key: string; submitted: number; approved: number }[] = []
+        for (let i = startOffsetDays + 6; i >= startOffsetDays; i--) {
+          const d = new Date()
+          d.setDate(d.getDate() - i)
+          const key = d.toISOString().slice(0, 10)
+          const label = d.toLocaleDateString(undefined, { weekday: 'short' })
+          buckets.push({ label, key, submitted: 0, approved: 0 })
         }
+        for (const r of chartRows) {
+          const key = r.submitted_at.slice(0, 10)
+          const bucket = buckets.find((b) => b.key === key)
+          if (bucket) {
+            bucket.submitted += 1
+            if (r.status === 'approved') bucket.approved += 1
+          }
+        }
+        return buckets.map(({ label, submitted, approved }) => ({
+          label,
+          submitted,
+          approved,
+        }))
       }
-      setChartDays(days.map(({ label, submitted, approved }) => ({ label, submitted, approved })))
+
+      setThisWeekDays(buildWeekBuckets(0))
+      setLastWeekDays(buildWeekBuckets(7))
     }
 
     void loadStats()
@@ -329,108 +385,331 @@ export function AdminDashboardPage() {
         {/* Right Analytics Chart + Live Opportunities */}
         <div className="space-y-6 lg:col-span-8">
           <section className="rounded-3xl border border-slate-100 bg-white p-6 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-base font-bold text-slate-900">
-                  Verification &amp; Opportunity Overview
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Platform verification and publication overview
-                </p>
-              </div>
-              <div className="flex items-center gap-4 text-xs font-medium text-slate-600">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-edu-600" />
-                  Verifications
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                  Approved
-                </span>
-              </div>
-            </div>
+            {(() => {
+              const activeDays =
+                chartPeriod === 'this_week' ? thisWeekDays : lastWeekDays
+              const weekVerifications = activeDays.reduce(
+                (sum, d) => sum + d.submitted,
+                0,
+              )
+              const weekApproved = activeDays.reduce(
+                (sum, d) => sum + d.approved,
+                0,
+              )
+              const approvalRate =
+                weekVerifications > 0
+                  ? Math.round((weekApproved / weekVerifications) * 100)
+                  : 0
 
-            <div className="mt-6 overflow-hidden">
-              {(() => {
-                const maxVal = Math.max(
-                  1,
-                  ...chartDays.map((d) => Math.max(d.submitted, d.approved)),
-                )
-                const ptsSubmitted = chartDays
-                  .map((d, i) => {
-                    const x = 32 + i * 96
-                    const y = 145 - (d.submitted / maxVal) * 110
-                    return `${x},${y}`
-                  })
-                  .join(' ')
-                const ptsApproved = chartDays
-                  .map((d, i) => {
-                    const x = 32 + i * 96
-                    const y = 145 - (d.approved / maxVal) * 110
-                    return `${x},${y}`
-                  })
-                  .join(' ')
+              const rawMax = Math.max(
+                4,
+                ...activeDays.map((d) => Math.max(d.submitted, d.approved)),
+              )
+              const yMax = Math.ceil(rawMax / 4) * 4
+              const yTicks = [0, yMax * 0.25, yMax * 0.5, yMax * 0.75, yMax]
 
-                return (
-                  <svg
-                    viewBox="0 0 640 180"
-                    className="h-44 w-full"
-                    role="img"
-                    aria-label="Live 7-day verification activity chart"
+              const leftPad = 36
+              const rightPad = 20
+              const topPad = 16
+              const bottomY = 175
+              const chartH = bottomY - topPad
+              const stepX =
+                activeDays.length > 1
+                  ? (640 - leftPad - rightPad) / (activeDays.length - 1)
+                  : 0
+
+              const submittedPts = activeDays.map((d, i) => ({
+                x: leftPad + i * stepX,
+                y: bottomY - (d.submitted / yMax) * chartH,
+              }))
+              const approvedPts = activeDays.map((d, i) => ({
+                x: leftPad + i * stepX,
+                y: bottomY - (d.approved / yMax) * chartH,
+              }))
+
+              return (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="font-display text-base font-bold text-slate-900">
+                        Verification &amp; Opportunity Overview
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Platform verification and publication overview
+                      </p>
+                    </div>
+                    <div className="inline-flex items-center rounded-2xl bg-slate-100 p-1 text-xs font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => setChartPeriod('this_week')}
+                        className={`rounded-xl px-3.5 py-1.5 transition-colors ${
+                          chartPeriod === 'this_week'
+                            ? 'bg-white text-edu-600 shadow-xs'
+                            : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        This week
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setChartPeriod('last_week')}
+                        className={`rounded-xl px-3.5 py-1.5 transition-colors ${
+                          chartPeriod === 'last_week'
+                            ? 'bg-white text-edu-600 shadow-xs'
+                            : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        Last week
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 3 Summary Stat Cards */}
+                  <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowSubmittedLine((prev) => !prev)}
+                      className={`rounded-2xl border p-4 text-left transition-all ${
+                        showSubmittedLine
+                          ? 'border-slate-200/80 bg-slate-50/50 hover:border-edu-200'
+                          : 'border-slate-100 bg-white opacity-50'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                        <span className="h-2.5 w-2.5 rounded-full bg-edu-600" />
+                        Verifications
+                      </span>
+                      <p className="mt-1.5 font-display text-2xl font-extrabold text-slate-900">
+                        {weekVerifications}
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowApprovedLine((prev) => !prev)}
+                      className={`rounded-2xl border p-4 text-left transition-all ${
+                        showApprovedLine
+                          ? 'border-slate-200/80 bg-slate-50/50 hover:border-emerald-200'
+                          : 'border-slate-100 bg-white opacity-50'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                        <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                        Approved
+                      </span>
+                      <p className="mt-1.5 font-display text-2xl font-extrabold text-slate-900">
+                        {weekApproved}
+                      </p>
+                    </button>
+
+                    <div className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4">
+                      <span className="text-xs font-medium text-slate-500">
+                        Approval rate
+                      </span>
+                      <p className="mt-1.5 font-display text-2xl font-extrabold text-slate-900">
+                        {approvalRate}%
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Smooth Dual-Area SVG Chart */}
+                  <div
+                    className="relative mt-6"
+                    onMouseLeave={() => setHoveredDayIndex(null)}
                   >
-                    <g stroke="#f1f5f9" strokeWidth="1">
-                      <line x1="0" y1="35" x2="640" y2="35" />
-                      <line x1="0" y1="90" x2="640" y2="90" />
-                      <line x1="0" y1="145" x2="640" y2="145" />
-                    </g>
-                    {chartDays.length > 0 && (
-                      <>
-                        <polyline
-                          fill="none"
-                          stroke="#1d4ed8"
-                          strokeWidth="3.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          points={ptsSubmitted}
-                        />
-                        <polyline
-                          fill="none"
-                          stroke="#10b981"
-                          strokeWidth="3"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          points={ptsApproved}
-                        />
-                        {chartDays.map((d, i) => {
-                          const x = 32 + i * 96
-                          const ySub = 145 - (d.submitted / maxVal) * 110
-                          const yApp = 145 - (d.approved / maxVal) * 110
-                          return (
-                            <g key={d.label + i}>
-                              <circle cx={x} cy={ySub} r="4.5" fill="#1d4ed8" stroke="#ffffff" strokeWidth="2">
-                                <title>{`${d.label}: ${d.submitted} submitted`}</title>
-                              </circle>
-                              <circle cx={x} cy={yApp} r="4" fill="#10b981" stroke="#ffffff" strokeWidth="2">
-                                <title>{`${d.label}: ${d.approved} approved`}</title>
-                              </circle>
-                              <text
-                                x={x}
-                                y="170"
-                                textAnchor="middle"
-                                fontSize="11"
-                                fill="#94a3b8"
-                              >
-                                {d.label}
-                              </text>
-                            </g>
-                          )
-                        })}
-                      </>
+                    <svg
+                      viewBox="0 0 640 205"
+                      className="h-52 w-full overflow-visible"
+                      role="img"
+                      aria-label="Verification and opportunity overview chart"
+                    >
+                      <defs>
+                        <linearGradient id="verifGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#7A2FEA" stopOpacity="0.22" />
+                          <stop offset="100%" stopColor="#7A2FEA" stopOpacity="0.01" />
+                        </linearGradient>
+                        <linearGradient id="approvedGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#10b981" stopOpacity="0.22" />
+                          <stop offset="100%" stopColor="#10b981" stopOpacity="0.01" />
+                        </linearGradient>
+                      </defs>
+
+                      {/* Y-axis ticks & dashed gridlines */}
+                      {yTicks.map((tick) => {
+                        const y = bottomY - (tick / yMax) * chartH
+                        return (
+                          <g key={tick}>
+                            <line
+                              x1={leftPad}
+                              y1={y}
+                              x2={640 - rightPad}
+                              y2={y}
+                              stroke="#e2e8f0"
+                              strokeWidth="1"
+                              strokeDasharray={tick === 0 ? undefined : '4 4'}
+                            />
+                            <text
+                              x={leftPad - 10}
+                              y={y + 4}
+                              textAnchor="end"
+                              fontSize="11"
+                              fill="#94a3b8"
+                            >
+                              {Math.round(tick)}
+                            </text>
+                          </g>
+                        )
+                      })}
+
+                      {activeDays.length > 0 && (
+                        <>
+                          {showSubmittedLine && (
+                            <>
+                              <path
+                                d={buildAreaPath(submittedPts, bottomY)}
+                                fill="url(#verifGrad)"
+                              />
+                              <path
+                                d={buildSmoothPath(submittedPts)}
+                                fill="none"
+                                stroke="#7A2FEA"
+                                strokeWidth="3"
+                                strokeLinecap="round"
+                              />
+                            </>
+                          )}
+
+                          {showApprovedLine && (
+                            <>
+                              <path
+                                d={buildAreaPath(approvedPts, bottomY)}
+                                fill="url(#approvedGrad)"
+                              />
+                              <path
+                                d={buildSmoothPath(approvedPts)}
+                                fill="none"
+                                stroke="#10b981"
+                                strokeWidth="3"
+                                strokeLinecap="round"
+                              />
+                            </>
+                          )}
+
+                          {/* Vertical hover guideline */}
+                          {hoveredDayIndex !== null && activeDays[hoveredDayIndex] && (
+                            <line
+                              x1={leftPad + hoveredDayIndex * stepX}
+                              y1={topPad}
+                              x2={leftPad + hoveredDayIndex * stepX}
+                              y2={bottomY}
+                              stroke="#cbd5e1"
+                              strokeWidth="1.5"
+                              strokeDasharray="4 4"
+                            />
+                          )}
+
+                          {activeDays.map((d, i) => {
+                            const x = leftPad + i * stepX
+                            const isHovered = hoveredDayIndex === i
+                            return (
+                              <g key={d.label + i}>
+                                {isHovered && showSubmittedLine && (
+                                  <circle
+                                    cx={submittedPts[i].x}
+                                    cy={submittedPts[i].y}
+                                    r="5"
+                                    fill="#ffffff"
+                                    stroke="#7A2FEA"
+                                    strokeWidth="3"
+                                  />
+                                )}
+                                {isHovered && showApprovedLine && (
+                                  <circle
+                                    cx={approvedPts[i].x}
+                                    cy={approvedPts[i].y}
+                                    r="5"
+                                    fill="#ffffff"
+                                    stroke="#10b981"
+                                    strokeWidth="3"
+                                  />
+                                )}
+                                <text
+                                  x={x}
+                                  y="198"
+                                  textAnchor="middle"
+                                  fontSize="11"
+                                  fontWeight={isHovered ? '700' : '400'}
+                                  fill={isHovered ? '#0f172a' : '#94a3b8'}
+                                >
+                                  {d.label}
+                                </text>
+                                <rect
+                                  x={x - stepX / 2}
+                                  y={topPad}
+                                  width={Math.max(40, stepX)}
+                                  height={bottomY - topPad + 24}
+                                  fill="transparent"
+                                  className="cursor-pointer"
+                                  onMouseEnter={() => setHoveredDayIndex(i)}
+                                />
+                              </g>
+                            )
+                          })}
+                        </>
+                      )}
+                    </svg>
+
+                    {/* Floating Hover Tooltip */}
+                    {hoveredDayIndex !== null && activeDays[hoveredDayIndex] && (
+                      <div
+                        className="pointer-events-none absolute top-2 z-20 min-w-40 -translate-x-1/2 rounded-2xl border border-slate-100 bg-white px-4 py-3 shadow-xl shadow-slate-900/10 transition-all duration-150"
+                        style={{
+                          left: `${Math.min(
+                            86,
+                            Math.max(
+                              14,
+                              ((leftPad + hoveredDayIndex * stepX) / 640) * 100,
+                            ),
+                          )}%`,
+                        }}
+                      >
+                        <p className="text-xs font-bold text-slate-900">
+                          {activeDays[hoveredDayIndex].label}
+                        </p>
+                        <div className="mt-2 space-y-1 text-xs">
+                          {showSubmittedLine && (
+                            <div className="flex items-center justify-between gap-4">
+                              <span className="inline-flex items-center gap-1.5 text-slate-600">
+                                <span className="h-2 w-2 rounded-full bg-edu-600" />
+                                Verifications
+                              </span>
+                              <span className="font-bold text-slate-900">
+                                {activeDays[hoveredDayIndex].submitted}
+                              </span>
+                            </div>
+                          )}
+                          {showApprovedLine && (
+                            <div className="flex items-center justify-between gap-4">
+                              <span className="inline-flex items-center gap-1.5 text-slate-600">
+                                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                                Approved
+                              </span>
+                              <span className="font-bold text-slate-900">
+                                {activeDays[hoveredDayIndex].approved}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     )}
-                  </svg>
-                )
-              })()}
-            </div>
+                  </div>
+
+                  <p className="mt-2 text-[11px] text-slate-400">
+                    Tap a card above to show or hide a line.
+                  </p>
+                </>
+              )
+            })()}
           </section>
 
           <section>

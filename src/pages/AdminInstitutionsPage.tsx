@@ -16,7 +16,14 @@ import {
   XCircle,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
+import {
+  DEFAULT_IDSP_CONFIG,
+  DEFAULT_INSTITUTION_CATEGORIES,
+  loadProgrammeConfig,
+  type InstitutionCategoryOption,
+} from '../data/programmeFormsData'
 import { ExportButtons } from '../components/common/ExportButtons'
+import { StatRingCard } from '../components/dashboard/StatRingCard'
 import type { ExportSection } from '../lib/utils/exportDetails'
 
 type InstStatus = 'pending' | 'approved' | 'rejected' | 'suspended'
@@ -115,6 +122,9 @@ export function AdminInstitutionsPage() {
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [categories, setCategories] = useState<InstitutionCategoryOption[]>(
+    DEFAULT_INSTITUTION_CATEGORIES,
+  )
 
   const reload = useCallback(async () => {
     if (!supabase) return
@@ -138,6 +148,11 @@ export function AdminInstitutionsPage() {
 
   useEffect(() => {
     void Promise.resolve().then(reload)
+    void loadProgrammeConfig('idsp', DEFAULT_IDSP_CONFIG).then((rec) => {
+      if (rec.config.institutionCategories?.length) {
+        setCategories(rec.config.institutionCategories)
+      }
+    })
   }, [reload])
 
   async function handleDecision(
@@ -178,9 +193,12 @@ export function AdminInstitutionsPage() {
     setError('')
     setMessage('')
 
+    const selectedCatId = String(form.get('institution_type') ?? 'institute')
+    const matchedCat = categories.find((c) => c.id === selectedCatId)
+
     const { error: rpcError } = await supabase.rpc('admin_create_institution', {
       p_name: String(form.get('name') ?? '').trim(),
-      p_institution_type: String(form.get('institution_type') ?? 'institute'),
+      p_institution_type: matchedCat?.dbType ?? 'institute',
       p_official_email: String(form.get('official_email') ?? '').trim(),
       p_description: String(form.get('description') ?? '').trim() || null,
       p_phone: String(form.get('phone') ?? '').trim() || null,
@@ -360,6 +378,42 @@ export function AdminInstitutionsPage() {
         </div>
       </div>
 
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatRingCard
+          title="Total Institutions"
+          value={items.length}
+          total={items.length}
+          subtitle="registered"
+          icon={Building2}
+        />
+        <StatRingCard
+          title="Active"
+          value={items.filter((i) => i.verification_status === 'approved').length}
+          total={items.length}
+          subtitle="approved"
+          icon={CheckCircle2}
+          highlighted
+        />
+        <StatRingCard
+          title="Pending"
+          value={items.filter((i) => i.verification_status === 'pending').length}
+          total={items.length}
+          subtitle="awaiting review"
+          icon={Clock}
+        />
+        <StatRingCard
+          title="Rejected / Suspended"
+          value={
+            items.filter(
+              (i) => i.verification_status === 'rejected' || i.verification_status === 'suspended',
+            ).length
+          }
+          total={items.length}
+          subtitle="inactive"
+          icon={ShieldAlert}
+        />
+      </div>
+
       {showAdd && (
         <div className="space-y-4 rounded-3xl border border-edu-100 bg-white p-6 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
@@ -398,10 +452,11 @@ export function AdminInstitutionsPage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <input name="name" required minLength={2} placeholder="Institution Name *" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
                 <select name="institution_type" className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm">
-                  <option value="institute">Educational Institute</option>
-                  <option value="mosque">Mosque</option>
-                  <option value="smf">SMF</option>
-                  <option value="other">Other Organisation</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.label}
+                    </option>
+                  ))}
                 </select>
                 <input name="official_email" type="email" required placeholder="Official Email *" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
                 <input name="phone" type="tel" placeholder="Phone (optional)" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />

@@ -73,6 +73,15 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
     })
   }, [])
 
+  const availableInstitutions =
+    cfgRecord.config.institutions && cfgRecord.config.institutions.length > 0
+      ? cfgRecord.config.institutions
+      : IDSP_INSTITUTIONS
+  const availableDepartments =
+    cfgRecord.config.departments && cfgRecord.config.departments.length > 0
+      ? cfgRecord.config.departments
+      : IDSP_DEPARTMENTS
+
   const motivationWords = useMemo(
     () => motivationText.trim().split(/\s+/).filter(Boolean).length,
     [motivationText],
@@ -496,7 +505,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                 className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
               >
                 <option value="">Select Home Institution</option>
-                {IDSP_INSTITUTIONS.map((inst) => (
+                {availableInstitutions.map((inst) => (
                   <option key={inst} value={inst}>
                     {inst}
                   </option>
@@ -511,7 +520,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                 className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
               >
                 <option value="">Select Department</option>
-                {IDSP_DEPARTMENTS.map((d) => (
+                {availableDepartments.map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>
@@ -620,7 +629,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                   className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
                 >
                   <option value="">Select Institution</option>
-                  {IDSP_INSTITUTIONS.map((inst) => (
+                  {availableInstitutions.map((inst) => (
                     <option key={inst} value={inst} disabled={others.includes(inst)}>
                       {inst}
                     </option>
@@ -637,7 +646,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                 className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
               >
                 <option value="">Select Department</option>
-                {IDSP_DEPARTMENTS.map((d) => (
+                {availableDepartments.map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>

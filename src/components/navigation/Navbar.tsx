@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { GraduationCap, Menu, X } from 'lucide-react'
 import { useAuth } from '../../features/auth/AuthContext'
+import { dashboardPath } from '../../features/auth/types'
 
 const NAV_ITEMS = [
   { label: 'Find Jobs', to: '/jobs' },
@@ -13,13 +14,14 @@ const NAV_ITEMS = [
 
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false)
-  const { session } = useAuth()
+  const { session, role } = useAuth()
+  const logoTarget = role ? dashboardPath(role) : session ? '/account' : '/'
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-100 bg-white/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
         {/* Brand */}
-        <Link to="/" className="flex items-center gap-2.5">
+        <Link to={logoTarget} className="flex items-center gap-2.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-edu-600 text-white shadow-sm shadow-edu-600/20">
             <GraduationCap className="h-5 w-5" />
           </span>

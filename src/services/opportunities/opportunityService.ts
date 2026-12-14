@@ -68,29 +68,71 @@ function mapOpportunity(row: RawOpportunityRow): Opportunity {
   }
 }
 
+const CACHE_TTL_MS = 60_000
+
+const opportunitiesCache = new Map<string, { data: Opportunity[]; ts: number }>()
+const opportunitiesInFlight = new Map<string, Promise<Opportunity[]>>()
+
+let institutionsCache: { data: Institution[]; ts: number } | null = null
+let institutionsInFlight: Promise<Institution[]> | null = null
+
+function oppCacheKey(options?: { type?: OpportunityType; limit?: number }): string {
+  return `${options?.type ?? 'all'}:${options?.limit ?? 'all'}`
+}
+
+export function getCachedPublishedOpportunities(options?: {
+  type?: OpportunityType
+  limit?: number
+}): Opportunity[] | null {
+  const entry = opportunitiesCache.get(oppCacheKey(options))
+  return entry ? entry.data : null
+}
+
+export function getCachedApprovedInstitutions(limit?: number): Institution[] | null {
+  if (!institutionsCache) return null
+  return limit ? institutionsCache.data.slice(0, limit) : institutionsCache.data
+}
+
 export async function fetchPublishedOpportunities(options?: {
   type?: OpportunityType
   limit?: number
 }): Promise<Opportunity[]> {
   if (!supabase) return []
-  let query = supabase
-    .from('opportunities')
-    .select(
-      'id,slug,institution_id,opportunity_type,category,title,description,location,work_mode,compensation,eligible_roles,requirements,deadline,published_at,created_at,institutions(name,institution_type)',
-    )
-    .eq('status', 'published')
-    .order('published_at', { ascending: false, nullsFirst: false })
+  const key = oppCacheKey(options)
+  const cached = opportunitiesCache.get(key)
+  const isFresh = cached && Date.now() - cached.ts < CACHE_TTL_MS
 
-  if (options?.type) {
-    query = query.eq('opportunity_type', options.type)
-  }
-  if (options?.limit) {
-    query = query.limit(options.limit)
-  }
+  if (isFresh) return cached.data
 
-  const { data, error } = await query
-  if (error || !data) return []
-  return (data as unknown as RawOpportunityRow[]).map(mapOpportunity)
+  const existing = opportunitiesInFlight.get(key)
+  if (existing) return existing
+
+  const request = (async () => {
+    let query = supabase
+      .from('opportunities')
+      .select(
+        'id,slug,institution_id,opportunity_type,category,title,description,location,work_mode,compensation,eligible_roles,requirements,deadline,published_at,created_at,institutions(name,institution_type)',
+      )
+      .eq('status', 'published')
+      .order('published_at', { ascending: false, nullsFirst: false })
+
+    if (options?.type) {
+      query = query.eq('opportunity_type', options.type)
+    }
+    if (options?.limit) {
+      query = query.limit(options.limit)
+    }
+
+    const { data, error } = await query
+    opportunitiesInFlight.delete(key)
+    if (error || !data) return cached?.data ?? []
+    const mapped = (data as unknown as RawOpportunityRow[]).map(mapOpportunity)
+    opportunitiesCache.set(key, { data: mapped, ts: Date.now() })
+    return mapped
+  })()
+
+  opportunitiesInFlight.set(key, request)
+  return request
 }
 
 export async function fetchPublishedOpportunityBySlug(
@@ -114,26 +156,36 @@ export async function fetchApprovedInstitutions(
   limit?: number,
 ): Promise<Institution[]> {
   if (!supabase) return []
-  let query = supabase
-    .from('institutions')
-    .select('id,name,institution_type,description,address')
-    .eq('verification_status', 'approved')
-    .order('name', { ascending: true })
-
-  if (limit) {
-    query = query.limit(limit)
+  const isFresh = institutionsCache && Date.now() - institutionsCache.ts < CACHE_TTL_MS
+  if (isFresh && institutionsCache) {
+    return limit ? institutionsCache.data.slice(0, limit) : institutionsCache.data
   }
 
-  const { data, error } = await query
-  if (error || !data) return []
+  if (!institutionsInFlight) {
+    institutionsInFlight = (async () => {
+      const { data, error } = await supabase
+        .from('institutions')
+        .select('id,name,institution_type,description,address')
+        .eq('verification_status', 'approved')
+        .order('name', { ascending: true })
 
-  return data.map((row) => ({
-    id: row.id,
-    name: row.name,
-    shortCode: shortCodeFromName(row.name),
-    institutionType: row.institution_type as InstitutionType,
-    description:
-      row.description ?? 'Verified DHIU Career Connect partner institution.',
-    location: row.address ?? 'Kerala, India',
-  }))
+      institutionsInFlight = null
+      if (error || !data) return institutionsCache?.data ?? []
+
+      const mapped = data.map((row) => ({
+        id: row.id,
+        name: row.name,
+        shortCode: shortCodeFromName(row.name),
+        institutionType: row.institution_type as InstitutionType,
+        description:
+          row.description ?? 'Verified DHIU Career Connect partner institution.',
+        location: row.address ?? 'Kerala, India',
+      }))
+      institutionsCache = { data: mapped, ts: Date.now() }
+      return mapped
+    })()
+  }
+
+  const all = await institutionsInFlight
+  return limit ? all.slice(0, limit) : all
 }

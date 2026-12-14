@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Clock, Search, ShieldAlert, UserCheck, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import { ExportButtons } from '../components/common/ExportButtons'
+import { StatRingCard } from '../components/dashboard/StatRingCard'
 import type { ExportSection } from '../lib/utils/exportDetails'
 import { unifiedCvToExportSections } from '../lib/utils/unifiedCvExport'
 import { getUnifiedCvStorageKey } from '../lib/utils/unifiedCvPdf'
@@ -29,6 +30,16 @@ const ROLE_DISPLAY: Record<string, string> = {
   pg_student: 'PG Student',
   institution: 'Institution',
   admin: 'Admin',
+}
+
+type UserDisplayStatus = 'active' | 'pending' | 'rejected' | 'suspended' | 'not_submitted'
+
+function getUserDisplayStatus(user: AdminUserRow): UserDisplayStatus {
+  if (user.account_status === 'suspended') return 'suspended'
+  if (user.role === 'admin' || user.verification_status === 'approved') return 'active'
+  if (user.verification_status === 'pending') return 'pending'
+  if (user.verification_status === 'rejected') return 'rejected'
+  return 'not_submitted'
 }
 
 function userToSections(user: AdminUserRow): ExportSection[] {
@@ -177,6 +188,11 @@ export function AdminUsersPage() {
     return matchesRole && matchesQ
   })
 
+  const totalUsers = users.length
+  const activeUsers = users.filter((u) => getUserDisplayStatus(u) === 'active').length
+  const notVerifiedUsers = users.filter((u) => getUserDisplayStatus(u) === 'not_submitted').length
+  const pendingUsers = users.filter((u) => getUserDisplayStatus(u) === 'pending').length
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -203,6 +219,38 @@ export function AdminUsersPage() {
             sections={() => filtered.flatMap(userToSections)}
           />
         )}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatRingCard
+          title="Total Users"
+          value={totalUsers}
+          total={totalUsers}
+          subtitle="registered"
+          icon={Users}
+        />
+        <StatRingCard
+          title="Active Users"
+          value={activeUsers}
+          total={totalUsers}
+          subtitle="verified & active"
+          icon={UserCheck}
+          highlighted
+        />
+        <StatRingCard
+          title="Not Verified"
+          value={notVerifiedUsers}
+          total={totalUsers}
+          subtitle="not submitted"
+          icon={ShieldAlert}
+        />
+        <StatRingCard
+          title="Pending"
+          value={pendingUsers}
+          total={totalUsers}
+          subtitle="awaiting review"
+          icon={Clock}
+        />
       </div>
 
       <div className="grid gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-xs sm:grid-cols-12">
@@ -283,16 +331,7 @@ export function AdminUsersPage() {
                   </td>
                   <td className="px-5 py-3.5">
                     {(() => {
-                      const displayStatus =
-                        user.account_status === 'suspended'
-                          ? 'suspended'
-                          : user.role === 'admin' || user.verification_status === 'approved'
-                            ? 'active'
-                            : user.verification_status === 'pending'
-                              ? 'pending'
-                              : user.verification_status === 'rejected'
-                                ? 'rejected'
-                                : 'not_submitted'
+                      const displayStatus = getUserDisplayStatus(user)
                       const label =
                         displayStatus === 'not_submitted' ? 'Not Verified' : displayStatus
                       return (
