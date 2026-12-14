@@ -20,8 +20,10 @@ import type {
 } from '../types/unifiedCv'
 import {
   downloadUnifiedCvPdf,
+  downloadUnifiedCvWord,
   getUnifiedCvStorageKey,
 } from '../lib/utils/unifiedCvPdf'
+import { UnifiedCvPreview } from '../components/cv/UnifiedCvPreview'
 import { DocumentsPage } from './DocumentsPage'
 
 const EMPTY_CV = (fullName: string): UnifiedCvProfile => ({
@@ -1217,12 +1219,31 @@ export function HudawiProfileStudioPage() {
               type="button"
               onClick={() => {
                 saveProfile()
-                downloadUnifiedCvPdf(cv)
+                downloadUnifiedCvPdf(cv, {
+                  dhiuId,
+                  graduationYear: gradYear,
+                  verified: verificationStatus === 'verified',
+                })
               }}
               className="inline-flex items-center gap-1.5 rounded-full bg-edu-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-edu-700"
             >
               <Download className="h-3.5 w-3.5" />
               Download A4 PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                saveProfile()
+                downloadUnifiedCvWord(cv, {
+                  dhiuId,
+                  graduationYear: gradYear,
+                  verified: verificationStatus === 'verified',
+                })
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-edu-200 bg-white px-4 py-2 text-xs font-semibold text-edu-700 shadow-2xs hover:bg-edu-50"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              Download Word
             </button>
           </div>
 
@@ -1240,7 +1261,7 @@ export function HudawiProfileStudioPage() {
       {/* A4 Preview Modal */}
       {showPreview && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl sm:p-10">
+          <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-white p-4 shadow-2xl sm:p-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <h2 className="font-display text-lg font-bold text-slate-900">
                 Unified CV Preview (A4)
@@ -1254,89 +1275,18 @@ export function HudawiProfileStudioPage() {
               </button>
             </div>
 
-            <div className="mt-6 space-y-5 text-sm text-slate-800">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h3 className="font-display text-2xl font-extrabold text-slate-900">
-                    {cv.personal.fullName || 'Hudawi Graduate'}
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-600">
-                    {[cv.personal.address, cv.personal.district, cv.personal.state]
-                      .filter(Boolean)
-                      .join(', ')}
-                  </p>
-                </div>
-                {cv.personal.photoDataUrl && (
-                  <img
-                    src={cv.personal.photoDataUrl}
-                    alt="Candidate"
-                    className="h-20 w-20 rounded-xl border border-slate-200 object-cover"
-                  />
-                )}
-              </div>
-
-              {cv.professionalSummary && (
-                <div>
-                  <h4 className="text-xs font-bold uppercase text-edu-600">
-                    2. Professional Summary
-                  </h4>
-                  <p className="mt-1 text-xs leading-relaxed">{cv.professionalSummary}</p>
-                </div>
-              )}
-
-              {cv.ugCampus && (
-                <div>
-                  <h4 className="text-xs font-bold uppercase text-edu-600">3. UG Campus</h4>
-                  <p className="mt-1 text-xs font-semibold">{cv.ugCampus}</p>
-                </div>
-              )}
-
-              {cv.pgDepartment && (
-                <div>
-                  <h4 className="text-xs font-bold uppercase text-edu-600">
-                    4. PG Department of DHIU
-                  </h4>
-                  <p className="mt-1 text-xs font-semibold">{cv.pgDepartment}</p>
-                </div>
-              )}
-
-              {cv.skills.length > 0 && (
-                <div>
-                  <h4 className="text-xs font-bold uppercase text-edu-600">6. Skills</h4>
-                  <p className="mt-1 text-xs">
-                    {cv.skills.slice(0, 12).map((s) => s.name).join(', ')}
-                  </p>
-                </div>
-              )}
-
-              {cv.languages.length > 0 && (
-                <div>
-                  <h4 className="text-xs font-bold uppercase text-edu-600">
-                    8. Language Proficiency
-                  </h4>
-                  <ul className="mt-1 space-y-1 text-xs">
-                    {cv.languages.map((l) => (
-                      <li key={l.language}>
-                        <strong>{l.language}:</strong> Reading ({l.reading}), Writing ({l.writing}), Speaking ({l.speaking}), Listening ({l.listening})
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {cv.jobPreferences.firstPreference && (
-                <div>
-                  <h4 className="text-xs font-bold uppercase text-edu-600">
-                    9. Preferred Job Positions
-                  </h4>
-                  <p className="mt-1 text-xs font-bold text-edu-800">
-                    First Preference: {cv.jobPreferences.firstPreference}
-                  </p>
-                </div>
-              )}
+            <div className="mt-4">
+              <UnifiedCvPreview
+                cv={cv}
+                meta={{
+                  dhiuId,
+                  graduationYear: gradYear,
+                  verified: verificationStatus === 'verified',
+                }}
+              />
             </div>
 
-            <div className="mt-8 flex justify-end gap-3 border-t border-slate-100 pt-4">
+            <div className="mt-6 flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-4">
               <button
                 type="button"
                 onClick={() => setShowPreview(false)}
@@ -1346,8 +1296,28 @@ export function HudawiProfileStudioPage() {
               </button>
               <button
                 type="button"
-                onClick={() => downloadUnifiedCvPdf(cv)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white"
+                onClick={() =>
+                  downloadUnifiedCvWord(cv, {
+                    dhiuId,
+                    graduationYear: gradYear,
+                    verified: verificationStatus === 'verified',
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-full border border-edu-200 bg-white px-5 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-50"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Download Word
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadUnifiedCvPdf(cv, {
+                    dhiuId,
+                    graduationYear: gradYear,
+                    verified: verificationStatus === 'verified',
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700"
               >
                 <Download className="h-3.5 w-3.5" />
                 Download A4 PDF

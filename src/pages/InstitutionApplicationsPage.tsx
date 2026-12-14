@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Calendar, Download, Users } from 'lucide-react'
+import { Calendar, Download, Eye, Users, X } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthContext'
 import { supabase } from '../lib/supabase/client'
 import { openSignedDocument } from '../services/documents/documentService'
 import { ExportButtons } from '../components/common/ExportButtons'
 import type { ExportSection } from '../lib/utils/exportDetails'
+import { unifiedCvToExportSections } from '../lib/utils/unifiedCvExport'
+import { getUnifiedCvStorageKey } from '../lib/utils/unifiedCvPdf'
+import type { UnifiedCvProfile } from '../types/unifiedCv'
 
 interface AttachedDoc {
   document_id: string
@@ -26,6 +29,8 @@ interface InstitutionApplicationRow {
   opportunities: { id: string; title: string; opportunity_type: string } | null
   profiles: { full_name: string; email: string; phone: string | null } | null
   application_documents: AttachedDoc[]
+  portfolio?: UnifiedCvProfile | null
+  hudawiMeta?: { dhiuId?: string | null; graduationYear?: string | null; verified?: boolean }
 }
 
 const STATUS_FILTERS = [
@@ -38,23 +43,39 @@ const STATUS_FILTERS = [
   'rejected',
 ] as const
 
-function institutionAppToSection(app: InstitutionApplicationRow): ExportSection {
-  return {
-    heading: `${app.profiles?.full_name ?? 'Applicant'} — ${app.opportunities?.title ?? 'Opportunity'}`,
-    fields: [
-      { label: 'Applicant Name', value: app.profiles?.full_name ?? '—' },
-      { label: 'Email', value: app.profiles?.email ?? '—' },
-      { label: 'Phone', value: app.profiles?.phone ?? 'Not provided' },
-      { label: 'Opportunity', value: app.opportunities?.title ?? '—' },
-      { label: 'Status', value: app.status.replace('_', ' ') },
-      { label: 'Submitted On', value: new Date(app.submitted_at).toLocaleString() },
-      {
-        label: 'Interview Scheduled',
-        value: app.interview_at ? new Date(app.interview_at).toLocaleString() : 'Not scheduled',
-      },
-      { label: 'Cover Letter', value: app.cover_letter ?? '—' },
-    ],
+function getApplicantPortfolio(app: InstitutionApplicationRow): UnifiedCvProfile | null {
+  if (app.portfolio) return app.portfolio
+  if (app.applicant_id) {
+    try {
+      const raw = localStorage.getItem(getUnifiedCvStorageKey(app.applicant_id))
+      if (raw) return JSON.parse(raw) as UnifiedCvProfile
+    } catch {
+      // ignore storage errors
+    }
   }
+  return null
+}
+
+function institutionAppToSections(app: InstitutionApplicationRow): ExportSection[] {
+  return [
+    {
+      heading: `${app.profiles?.full_name ?? 'Applicant'} — ${app.opportunities?.title ?? 'Opportunity'}`,
+      fields: [
+        { label: 'Applicant Name', value: app.profiles?.full_name ?? '—' },
+        { label: 'Email', value: app.profiles?.email ?? '—' },
+        { label: 'Phone', value: app.profiles?.phone ?? 'Not provided' },
+        { label: 'Opportunity', value: app.opportunities?.title ?? '—' },
+        { label: 'Status', value: app.status.replace('_', ' ') },
+        { label: 'Submitted On', value: new Date(app.submitted_at).toLocaleString() },
+        {
+          label: 'Interview Scheduled',
+          value: app.interview_at ? new Date(app.interview_at).toLocaleString() : 'Not scheduled',
+        },
+        { label: 'Cover Letter', value: app.cover_letter ?? '—' },
+      ],
+    },
+    ...unifiedCvToExportSections(getApplicantPortfolio(app)),
+  ]
 }
 
 export function InstitutionApplicationsPage() {
@@ -62,6 +83,7 @@ export function InstitutionApplicationsPage() {
   const userId = session?.user.id
   const [items, setItems] = useState<InstitutionApplicationRow[]>([])
   const [filter, setFilter] = useState<string>('all')
+  const [viewingApp, setViewingApp] = useState<InstitutionApplicationRow | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -78,8 +100,43 @@ export function InstitutionApplicationsPage() {
       .order('submitted_at', { ascending: false })
       .limit(100)
 
-    if (fetchError) setError(fetchError.message)
-    else setItems((data ?? []) as unknown as InstitutionApplicationRow[])
+    if (fetchError) {
+      setError(fetchError.message)
+    } else {
+      const rows = (data ?? []) as unknown as InstitutionApplicationRow[]
+      const applicantIds = Array.from(new Set(rows.map((r) => r.applicant_id).filter(Boolean)))
+      if (applicantIds.length > 0) {
+        const { data: hudawiDocs } = await supabase
+          .from('hudawi_profiles')
+          .select('user_id,dhiu_id,graduation_year,verification_status,unified_cv')
+          .in('user_id', applicantIds)
+        const cvMap = new Map(
+          (hudawiDocs ?? []).map((h) => [
+            h.user_id as string,
+            {
+              cv: h.unified_cv as UnifiedCvProfile | null,
+              meta: {
+                dhiuId: (h.dhiu_id as string | null) ?? null,
+                graduationYear: h.graduation_year ? String(h.graduation_year) : null,
+                verified: h.verification_status === 'verified',
+              },
+            },
+          ]),
+        )
+        setItems(
+          rows.map((r) => {
+            const entry = cvMap.get(r.applicant_id)
+            return {
+              ...r,
+              portfolio: entry?.cv ?? null,
+              hudawiMeta: entry?.meta,
+            }
+          }),
+        )
+      } else {
+        setItems(rows)
+      }
+    }
     setLoading(false)
   }, [userId])
 
@@ -107,7 +164,7 @@ export function InstitutionApplicationsPage() {
             filename="institution-applicants-report"
             title="Institution Applicants Report"
             subtitle={`Filter: ${filter} (${visible.length} applicant(s))`}
-            sections={() => visible.map(institutionAppToSection)}
+            sections={() => visible.flatMap(institutionAppToSections)}
           />
         )}
       </div>
@@ -174,12 +231,45 @@ export function InstitutionApplicationsPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {(app.application_documents ?? []).map((ad) =>
+                    ad.documents ? (
+                      <button
+                        key={ad.document_id}
+                        type="button"
+                        onClick={() => void openSignedDocument(ad.documents!.id)}
+                        className="inline-flex items-center gap-1 rounded-full border border-edu-200 bg-edu-50 px-3 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+                        title={ad.documents.original_filename}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        {ad.documents.document_type === 'cv' ? 'CV' : ad.documents.original_filename}
+                      </button>
+                    ) : null,
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setViewingApp(app)}
+                    className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <Eye className="h-3.5 w-3.5 text-edu-600" />
+                    View Form
+                  </button>
                   <ExportButtons
                     compact
                     filename={`applicant-${app.profiles?.full_name ?? app.id}`}
                     title={`Applicant Details — ${app.profiles?.full_name ?? 'Applicant'}`}
                     subtitle={app.opportunities?.title ?? 'Opportunity'}
-                    sections={() => [institutionAppToSection(app)]}
+                    sections={() => institutionAppToSections(app)}
+                    cvExport={() => {
+                      const cv = getApplicantPortfolio(app)
+                      return cv
+                        ? {
+                            cv,
+                            dhiuId: app.hudawiMeta?.dhiuId,
+                            graduationYear: app.hudawiMeta?.graduationYear,
+                            verified: app.hudawiMeta?.verified,
+                          }
+                        : null
+                    }}
                   />
                   <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold capitalize text-slate-800">
                     {app.status.replace('_', ' ')}
@@ -220,6 +310,62 @@ export function InstitutionApplicationsPage() {
 
             </article>
           ))}
+        </div>
+      )}
+
+      {/* Applicant Full Form & Portfolio Modal */}
+      {viewingApp && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <p className="text-xs font-semibold text-edu-600">
+                  {viewingApp.opportunities?.title ?? 'Application'}
+                </p>
+                <h2 className="mt-1 font-display text-xl font-bold text-slate-900">
+                  {viewingApp.profiles?.full_name ?? 'Applicant'}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {viewingApp.profiles?.email ?? ''}
+                  {viewingApp.profiles?.phone ? ` · ${viewingApp.profiles.phone}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingApp(null)}
+                className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              {institutionAppToSections(viewingApp).map((sec) => (
+                <div key={sec.heading} className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-edu-700">
+                      {sec.heading}
+                    </h3>
+                    {sec.imageDataUrl && (
+                      <img
+                        src={sec.imageDataUrl}
+                        alt="Applicant"
+                        className="h-16 w-14 rounded-xl border border-slate-200 object-cover"
+                      />
+                    )}
+                  </div>
+                  <dl className="mt-2.5 grid gap-2 text-xs">
+                    {sec.fields.map((f) => (
+                      <div key={f.label} className="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
+                        <dt className="w-44 shrink-0 font-semibold text-slate-600">{f.label}:</dt>
+                        <dd className="text-slate-900">{f.value || '—'}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>

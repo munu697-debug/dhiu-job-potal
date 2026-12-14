@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ModernDatePicker } from '../components/common/ModernDatePicker'
 import { ShieldCheck } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import {
@@ -206,15 +207,16 @@ export function InstitutionOpportunityFormPage() {
               </select>
             </label>
 
-            <label className="block text-xs font-semibold text-slate-700">
-              Deadline
-              <input
-                type="date"
+            <div className="block text-xs font-semibold text-slate-700">
+              <span>Deadline</span>
+              <ModernDatePicker
                 value={deadline}
-                onChange={(e) => setDeadline(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal text-slate-900 focus:border-edu-600 focus:outline-none"
+                onChange={setDeadline}
+                placeholder="Select deadline date"
+                showPresets
+                className="mt-1.5"
               />
-            </label>
+            </div>
           </div>
 
           <label className="block text-xs font-semibold text-slate-700">

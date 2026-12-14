@@ -27,6 +27,7 @@ interface AdminAppRow {
   profiles: { full_name: string; email: string } | null
   application_documents?: AdminAppDoc[]
   portfolio?: UnifiedCvProfile | null
+  hudawiMeta?: { dhiuId?: string | null; graduationYear?: string | null; verified?: boolean }
 }
 
 interface TrainingAppRow {
@@ -89,7 +90,7 @@ const STATUSES = [
   'withdrawn',
 ] as const
 
-function adminAppToSections(row: AdminAppRow): ExportSection[] {
+function getAdminAppPortfolio(row: AdminAppRow): UnifiedCvProfile | null {
   let portfolio = row.portfolio ?? null
   if (!portfolio && row.applicant_id) {
     try {
@@ -99,6 +100,11 @@ function adminAppToSections(row: AdminAppRow): ExportSection[] {
       // ignore storage errors
     }
   }
+  return portfolio
+}
+
+function adminAppToSections(row: AdminAppRow): ExportSection[] {
+  const portfolio = getAdminAppPortfolio(row)
   return [
     {
       heading: `${row.profiles?.full_name ?? 'Applicant'} — ${row.opportunities?.title ?? 'Opportunity'}`,
@@ -149,12 +155,31 @@ export function AdminApplicationsPage() {
       if (applicantIds.length > 0) {
         const { data: hudawiDocs } = await supabase
           .from('hudawi_profiles')
-          .select('user_id,unified_cv')
+          .select('user_id,dhiu_id,graduation_year,verification_status,unified_cv')
           .in('user_id', applicantIds)
         const cvMap = new Map(
-          (hudawiDocs ?? []).map((h) => [h.user_id as string, h.unified_cv as UnifiedCvProfile | null]),
+          (hudawiDocs ?? []).map((h) => [
+            h.user_id as string,
+            {
+              cv: h.unified_cv as UnifiedCvProfile | null,
+              meta: {
+                dhiuId: (h.dhiu_id as string | null) ?? null,
+                graduationYear: h.graduation_year ? String(h.graduation_year) : null,
+                verified: h.verification_status === 'verified',
+              },
+            },
+          ]),
         )
-        setItems(rows.map((r) => ({ ...r, portfolio: cvMap.get(r.applicant_id) ?? null })))
+        setItems(
+          rows.map((r) => {
+            const entry = cvMap.get(r.applicant_id)
+            return {
+              ...r,
+              portfolio: entry?.cv ?? null,
+              hudawiMeta: entry?.meta,
+            }
+          }),
+        )
       } else {
         setItems(rows)
       }
@@ -517,6 +542,17 @@ export function AdminApplicationsPage() {
                     title={`Application — ${row.profiles?.full_name ?? 'Applicant'}`}
                     subtitle={row.opportunities?.title ?? 'Opportunity'}
                     sections={() => adminAppToSections(row)}
+                    cvExport={() => {
+                      const cv = getAdminAppPortfolio(row)
+                      return cv
+                        ? {
+                            cv,
+                            dhiuId: row.hudawiMeta?.dhiuId,
+                            graduationYear: row.hudawiMeta?.graduationYear,
+                            verified: row.hudawiMeta?.verified,
+                          }
+                        : null
+                    }}
                   />
                   <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold capitalize text-slate-700">
                     {row.status.replace('_', ' ')}

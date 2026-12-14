@@ -45,33 +45,35 @@ export function downloadPdfReport(
     }
   }
 
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(17)
-  doc.setTextColor(29, 78, 216)
-  doc.text('DHIU Career Connect', margin, y)
-  y += 22
+  doc.setFillColor(123, 47, 242)
+  doc.rect(0, 0, 595, 76, 'F')
+  doc.setFillColor(143, 81, 246)
+  doc.circle(555, 16, 44, 'F')
 
-  doc.setFontSize(14)
-  doc.setTextColor(15, 23, 42)
-  doc.text(title, margin, y)
-  y += 18
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(10)
+  doc.setTextColor(227, 211, 255)
+  doc.text('DHIU CAREER CONNECT', margin, 26)
+
+  doc.setFontSize(16)
+  doc.setTextColor(255, 255, 255)
+  doc.text(title, margin, 46)
 
   doc.setFont('helvetica', 'normal')
-  doc.setFontSize(10)
-  doc.setTextColor(100, 116, 139)
-  doc.text(`${subtitle} · Generated ${new Date().toLocaleString()}`, margin, y)
-  y += 16
-
-  doc.setDrawColor(226, 232, 240)
-  doc.line(margin, y, margin + maxWidth, y)
-  y += 20
+  doc.setFontSize(9.5)
+  doc.setTextColor(243, 236, 255)
+  doc.text(`${subtitle} · Generated ${new Date().toLocaleString()}`, margin, 62)
+  y = 98
 
   for (const section of sections) {
     ensureSpace(48)
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(11)
-    doc.setTextColor(29, 78, 216)
-    doc.text(section.heading, margin, y)
+    doc.setFontSize(10.5)
+    doc.setTextColor(123, 47, 242)
+    doc.text(section.heading.toUpperCase(), margin, y)
+    const hw = doc.getTextWidth(section.heading.toUpperCase())
+    doc.setDrawColor(227, 211, 255)
+    doc.line(margin + hw + 8, y - 3, margin + maxWidth, y - 3)
     y += 16
 
     if (section.imageDataUrl) {
@@ -110,19 +112,19 @@ export function downloadWordReport(
   const sectionsHtml = sections
     .map(
       (section) => `
-      <h2 style="color:#1d4ed8;font-size:14pt;margin:18px 0 8px 0;border-bottom:1px solid #e2e8f0;padding-bottom:4px;">
+      <h2 style="color:#7b2ff2;font-size:12pt;text-transform:uppercase;letter-spacing:0.8px;margin:18px 0 8px 0;border-bottom:1px solid #e3d3ff;padding-bottom:4px;">
         ${escapeHtml(section.heading)}
       </h2>
-      ${section.imageDataUrl ? `<p style="margin:6px 0 10px 0;"><img src="${section.imageDataUrl}" width="84" height="100" style="border:1px solid #cbd5e1;" /></p>` : ''}
+      ${section.imageDataUrl ? `<p style="margin:6px 0 10px 0;"><img src="${section.imageDataUrl}" width="84" height="100" style="border:2px solid #e3d3ff;border-radius:8px;" /></p>` : ''}
       <table style="width:100%;border-collapse:collapse;font-size:10.5pt;margin-bottom:12px;">
         ${section.fields
           .map(
             (f) => `
           <tr>
-            <td style="width:32%;padding:6px 8px;font-weight:bold;color:#334155;border:1px solid #e2e8f0;background:#f8fafc;">
+            <td style="width:32%;padding:6px 8px;font-weight:bold;color:#5b1fc4;border:1px solid #e3d3ff;background:#f3ecff;">
               ${escapeHtml(f.label)}
             </td>
-            <td style="padding:6px 8px;color:#0f172a;border:1px solid #e2e8f0;">
+            <td style="padding:6px 8px;color:#1b1630;border:1px solid #e3d3ff;">
               ${escapeHtml(f.value || '—')}
             </td>
           </tr>`,
@@ -137,13 +139,17 @@ export function downloadWordReport(
           xmlns:w="urn:schemas-microsoft-com:office:word"
           xmlns="http://www.w3.org/TR/REC-html40">
       <head><meta charset="utf-8" /><title>${escapeHtml(title)}</title></head>
-      <body style="font-family:Calibri,Arial,sans-serif;color:#0f172a;margin:32px;">
-        <p style="color:#1d4ed8;font-weight:bold;font-size:11pt;margin:0;">DHIU Career Connect</p>
-        <h1 style="font-size:18pt;margin:4px 0;">${escapeHtml(title)}</h1>
-        <p style="color:#64748b;font-size:9.5pt;margin:0 0 18px 0;">
-          ${escapeHtml(subtitle)} · Generated ${escapeHtml(new Date().toLocaleString())}
-        </p>
-        ${sectionsHtml}
+      <body style="font-family:Calibri,Arial,sans-serif;color:#1b1630;margin:0;padding:0;">
+        <div style="background:#7b2ff2;color:#ffffff;padding:20px 28px;">
+          <p style="color:#e3d3ff;font-weight:bold;font-size:9.5pt;margin:0;letter-spacing:1px;">DHIU CAREER CONNECT</p>
+          <h1 style="font-size:18pt;margin:4px 0;color:#ffffff;">${escapeHtml(title)}</h1>
+          <p style="color:#f3ecff;font-size:9.5pt;margin:0;">
+            ${escapeHtml(subtitle)} · Generated ${escapeHtml(new Date().toLocaleString())}
+          </p>
+        </div>
+        <div style="padding:20px 28px;">
+          ${sectionsHtml}
+        </div>
       </body>
     </html>`
 

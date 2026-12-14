@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Briefcase, CheckCircle2, Clock, Plus, Trash2, X, XCircle } from 'lucide-react'
+import { Briefcase, CalendarPlus, CheckCircle2, Clock, Plus, RotateCcw, Trash2, X, XCircle } from 'lucide-react'
+import { ModernDatePicker } from '../components/common/ModernDatePicker'
 import { supabase } from '../lib/supabase/client'
 import { OPPORTUNITY_TYPE_LABELS } from '../lib/permissions/eligibility'
 import type { OpportunityStatus, OpportunityType } from '../types/opportunity'
@@ -28,6 +29,7 @@ interface AdminOpportunityRow {
   work_mode: string
   description: string
   status: OpportunityStatus
+  deadline: string | null
   review_notes: string | null
   created_at: string
   institutions: { name: string } | null
@@ -93,6 +95,13 @@ export function AdminOpportunitiesPage() {
   )
   const [previewProgrammeId, setPreviewProgrammeId] = useState<string | undefined>(undefined)
   const [editingItem, setEditingItem] = useState<AdminOpportunityRow | null>(null)
+  const [editDeadline, setEditDeadline] = useState('')
+  const [createDeadline, setCreateDeadline] = useState('')
+  const [dateModal, setDateModal] = useState<{
+    item: AdminOpportunityRow
+    mode: 'reopen' | 'extend'
+  } | null>(null)
+  const [newDeadline, setNewDeadline] = useState('')
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -105,7 +114,7 @@ export function AdminOpportunitiesPage() {
       supabase
         .from('opportunities')
         .select(
-          'id,title,opportunity_type,location,work_mode,description,status,review_notes,created_at,institutions(name)',
+          'id,title,opportunity_type,location,work_mode,description,status,deadline,review_notes,created_at,institutions(name)',
         )
         .order('created_at', { ascending: false })
         .limit(100),
@@ -203,13 +212,18 @@ export function AdminOpportunitiesPage() {
     e.preventDefault()
     if (!supabase || !editingItem) return
     const form = new FormData(e.currentTarget)
+    const nextStatus = String(form.get('status') ?? editingItem.status) as OpportunityStatus
+    const deadlineVal = String(form.get('deadline') ?? '').trim()
     const { error: upErr } = await supabase
       .from('opportunities')
       .update({
         title: String(form.get('title') ?? '').trim(),
         location: String(form.get('location') ?? '').trim(),
         description: String(form.get('description') ?? '').trim(),
-        status: String(form.get('status') ?? editingItem.status),
+        status: nextStatus,
+        deadline: deadlineVal ? `${deadlineVal}T23:59:59Z` : null,
+        closed_at: nextStatus === 'published' ? null : undefined,
+        published_at: nextStatus === 'published' ? new Date().toISOString() : undefined,
       })
       .eq('id', editingItem.id)
 
@@ -220,6 +234,50 @@ export function AdminOpportunitiesPage() {
       setEditingItem(null)
       await reload()
     }
+  }
+
+  function openDateModal(item: AdminOpportunityRow, mode: 'reopen' | 'extend') {
+    setDateModal({ item, mode })
+    setNewDeadline(item.deadline ? item.deadline.slice(0, 10) : '')
+    setError('')
+    setMessage('')
+  }
+
+  async function handleReopenOrExtend(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!supabase || !dateModal) return
+    const { item, mode } = dateModal
+    if (mode === 'extend' && !newDeadline) {
+      setError('Please select a new deadline date.')
+      return
+    }
+    setBusyId(item.id)
+    setError('')
+    setMessage('')
+
+    const deadlineIso = newDeadline ? `${newDeadline}T23:59:59Z` : item.deadline
+    const { error: upErr } = await supabase
+      .from('opportunities')
+      .update({
+        status: mode === 'reopen' ? 'published' : item.status,
+        closed_at: mode === 'reopen' ? null : undefined,
+        published_at: mode === 'reopen' ? new Date().toISOString() : undefined,
+        deadline: deadlineIso,
+      })
+      .eq('id', item.id)
+
+    if (upErr) {
+      setError(upErr.message)
+    } else {
+      setMessage(
+        mode === 'reopen'
+          ? 'Opportunity reopened and published.'
+          : 'Opportunity deadline updated.',
+      )
+      setDateModal(null)
+      await reload()
+    }
+    setBusyId(null)
   }
 
   const visible =
@@ -305,7 +363,13 @@ export function AdminOpportunitiesPage() {
                   <option value="Residential">Residential</option>
                 </select>
                 <input name="compensation" placeholder="Compensation / Stipend (optional)" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
-                <input name="deadline" type="date" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+                <ModernDatePicker
+                  name="deadline"
+                  value={createDeadline}
+                  onChange={setCreateDeadline}
+                  placeholder="Deadline (optional)"
+                  showPresets
+                />
               </div>
               <textarea name="description" required minLength={10} rows={3} placeholder="Description *" className="w-full rounded-xl border border-slate-200 p-3 text-sm" />
               <textarea name="requirements" rows={2} placeholder="Requirements (one per line, optional)" className="w-full rounded-xl border border-slate-200 p-3 text-sm" />
@@ -1266,19 +1330,44 @@ export function AdminOpportunitiesPage() {
                   )}
                   <button
                     type="button"
-                    onClick={() => setEditingItem(opp)}
+                    onClick={() => {
+                      setEditingItem(opp)
+                      setEditDeadline(opp.deadline ? opp.deadline.slice(0, 10) : '')
+                    }}
                     className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     Edit
                   </button>
                   {opp.status === 'published' && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyId !== null}
+                        onClick={() => openDateModal(opp, 'extend')}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-edu-200 bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100 disabled:opacity-50"
+                      >
+                        <CalendarPlus className="h-3.5 w-3.5" />
+                        Extend Date
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId !== null}
+                        onClick={() => void review(opp.id, 'closed')}
+                        className="rounded-full border border-red-200 px-5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        Suspend / Close
+                      </button>
+                    </>
+                  )}
+                  {(opp.status === 'closed' || opp.status === 'expired') && (
                     <button
                       type="button"
                       disabled={busyId !== null}
-                      onClick={() => void review(opp.id, 'closed')}
-                      className="rounded-full border border-red-200 px-5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      onClick={() => openDateModal(opp, 'reopen')}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
                     >
-                      Suspend / Close
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Reopen / Extend Date
                     </button>
                   )}
                 </div>
@@ -1330,6 +1419,17 @@ export function AdminOpportunitiesPage() {
                 </select>
               </label>
             </div>
+            <div className="block text-xs font-semibold text-slate-700">
+              <span>Deadline</span>
+              <ModernDatePicker
+                name="deadline"
+                value={editDeadline}
+                onChange={setEditDeadline}
+                placeholder="Select deadline date"
+                showPresets
+                className="mt-1.5"
+              />
+            </div>
             <label className="block text-xs font-semibold text-slate-700">
               Description *
               <textarea
@@ -1356,6 +1456,70 @@ export function AdminOpportunitiesPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {dateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="font-display text-lg font-bold text-slate-900">
+                {dateModal.mode === 'reopen'
+                  ? 'Reopen Opportunity'
+                  : 'Extend Application Deadline'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDateModal(null)}
+                className="rounded-full p-2 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleReopenOrExtend(e)} className="mt-4 space-y-4">
+              <p className="text-xs text-slate-600">
+                {dateModal.mode === 'reopen'
+                  ? `Reopening "${dateModal.item.title}" will publish it again. You can also set or extend the deadline below.`
+                  : `Set a new application deadline for "${dateModal.item.title}".`}
+              </p>
+
+              <div className="block text-xs font-semibold text-slate-700">
+                <span>
+                  {dateModal.mode === 'reopen' ? 'New Deadline (optional)' : 'New Deadline *'}
+                </span>
+                <ModernDatePicker
+                  value={newDeadline}
+                  onChange={setNewDeadline}
+                  required={dateModal.mode === 'extend'}
+                  placeholder="Select deadline date"
+                  showPresets
+                  className="mt-1.5"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDateModal(null)}
+                  className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busyId !== null}
+                  className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-edu-700 disabled:opacity-50"
+                >
+                  {busyId === dateModal.item.id
+                    ? 'Saving…'
+                    : dateModal.mode === 'reopen'
+                      ? 'Reopen Opportunity'
+                      : 'Update Deadline'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
       {previewFormType && (

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Edit3, Lock, Plus, XCircle } from 'lucide-react'
+import { CalendarPlus, Edit3, Lock, Plus, RotateCcw, X, XCircle } from 'lucide-react'
+import { ModernDatePicker } from '../components/common/ModernDatePicker'
 import { useAuth } from '../features/auth/AuthContext'
 import { supabase } from '../lib/supabase/client'
 import { OPPORTUNITY_TYPE_LABELS } from '../lib/permissions/eligibility'
@@ -36,6 +37,11 @@ export function InstitutionOpportunitiesPage() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [dateModal, setDateModal] = useState<{
+    item: OwnOpportunity
+    mode: 'reopen' | 'extend'
+  } | null>(null)
+  const [newDeadline, setNewDeadline] = useState('')
 
   const reload = useCallback(async () => {
     if (!supabase || !userId) return
@@ -86,6 +92,49 @@ export function InstitutionOpportunitiesPage() {
     if (rpcError) setError(rpcError.message)
     else {
       setMessage('Opportunity closed.')
+      await reload()
+    }
+    setBusyId(null)
+  }
+
+  function openDateModal(item: OwnOpportunity, mode: 'reopen' | 'extend') {
+    setDateModal({ item, mode })
+    setNewDeadline(item.deadline ? item.deadline.slice(0, 10) : '')
+    setError('')
+    setMessage('')
+  }
+
+  async function handleReopenOrExtend(e: React.FormEvent) {
+    e.preventDefault()
+    if (!supabase || !dateModal) return
+    const { item, mode } = dateModal
+    if (mode === 'extend' && !newDeadline) {
+      setError('Please select a new deadline date.')
+      return
+    }
+    setBusyId(item.id)
+    setError('')
+    setMessage('')
+
+    const deadlineIso = newDeadline ? `${newDeadline}T23:59:59Z` : null
+    const { error: rpcError } = await supabase.rpc(
+      'reopen_or_extend_institution_opportunity',
+      {
+        p_opportunity_id: item.id,
+        p_new_deadline: deadlineIso,
+        p_reopen: mode === 'reopen',
+      },
+    )
+
+    if (rpcError) {
+      setError(rpcError.message)
+    } else {
+      setMessage(
+        mode === 'reopen'
+          ? 'Opportunity reopened and published.'
+          : 'Opportunity deadline updated.',
+      )
+      setDateModal(null)
       await reload()
     }
     setBusyId(null)
@@ -184,7 +233,7 @@ export function InstitutionOpportunitiesPage() {
               </div>
 
               <div className="flex flex-wrap gap-2">
-                {item.status !== 'closed' && (
+                {item.status !== 'closed' && item.status !== 'expired' && (
                   <Link
                     to={`/organisation/opportunities/${item.id}/edit`}
                     className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -194,19 +243,105 @@ export function InstitutionOpportunitiesPage() {
                   </Link>
                 )}
                 {item.status === 'published' && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => openDateModal(item, 'extend')}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-edu-200 bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100 disabled:opacity-50"
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5" />
+                      Extend Date
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void handleClose(item.id)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-red-200 px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      Close
+                    </button>
+                  </>
+                )}
+                {(item.status === 'closed' || item.status === 'expired') && (
                   <button
                     type="button"
                     disabled={busyId !== null}
-                    onClick={() => void handleClose(item.id)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-red-200 px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    onClick={() => openDateModal(item, 'reopen')}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-edu-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-edu-700 disabled:opacity-50"
                   >
-                    <XCircle className="h-3.5 w-3.5" />
-                    Close
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reopen / Extend Date
                   </button>
                 )}
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {dateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="font-display text-lg font-bold text-slate-900">
+                {dateModal.mode === 'reopen'
+                  ? 'Reopen Opportunity'
+                  : 'Extend Application Deadline'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDateModal(null)}
+                className="rounded-full p-2 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleReopenOrExtend(e)} className="mt-4 space-y-4">
+              <p className="text-xs text-slate-600">
+                {dateModal.mode === 'reopen'
+                  ? `Reopening "${dateModal.item.title}" will make it live again for applicants. You can also set or extend the deadline below.`
+                  : `Set a new application deadline for "${dateModal.item.title}".`}
+              </p>
+
+              <div className="block text-xs font-semibold text-slate-700">
+                <span>
+                  {dateModal.mode === 'reopen' ? 'New Deadline (optional)' : 'New Deadline *'}
+                </span>
+                <ModernDatePicker
+                  value={newDeadline}
+                  onChange={setNewDeadline}
+                  required={dateModal.mode === 'extend'}
+                  placeholder="Select deadline date"
+                  showPresets
+                  className="mt-1.5"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDateModal(null)}
+                  className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busyId !== null}
+                  className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-edu-700 disabled:opacity-50"
+                >
+                  {busyId === dateModal.item.id
+                    ? 'Saving…'
+                    : dateModal.mode === 'reopen'
+                      ? 'Reopen Opportunity'
+                      : 'Update Deadline'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

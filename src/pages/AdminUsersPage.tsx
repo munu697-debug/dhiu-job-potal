@@ -517,6 +517,25 @@ export function AdminUsersPage() {
                       title={`User Details — ${user.full_name}`}
                       subtitle={user.email}
                       sections={() => userToSections(user)}
+                      cvExport={() => {
+                        let portfolio = user.unified_cv ?? null
+                        if (!portfolio && user.role === 'hudawi') {
+                          try {
+                            const raw = localStorage.getItem(getUnifiedCvStorageKey(user.id))
+                            if (raw) portfolio = JSON.parse(raw) as UnifiedCvProfile
+                          } catch {
+                            // ignore storage errors
+                          }
+                        }
+                        return portfolio
+                          ? {
+                              cv: portfolio,
+                              dhiuId: user.dhiu_id,
+                              graduationYear: user.academic_detail,
+                              verified: user.verification_status === 'verified',
+                            }
+                          : null
+                      }}
                     />
                   </td>
                   <td className="px-5 py-3.5 text-right">
