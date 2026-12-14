@@ -73,8 +73,18 @@ const CACHE_TTL_MS = 60_000
 const opportunitiesCache = new Map<string, { data: Opportunity[]; ts: number }>()
 const opportunitiesInFlight = new Map<string, Promise<Opportunity[]>>()
 
-let institutionsCache: { data: Institution[]; ts: number } | null = null
-let institutionsInFlight: Promise<Institution[]> | null = null
+const institutionsCache = new Map<string, { data: Institution[]; ts: number }>()
+const institutionsInFlight = new Map<string, Promise<Institution[]>>()
+
+function institutionCacheEntry(limit?: number) {
+  const exact = institutionsCache.get(limit ? String(limit) : 'all')
+  if (exact || !limit) return exact
+  const all = institutionsCache.get('all')
+  if (all) return all
+  return Array.from(institutionsCache.entries())
+    .filter(([key]) => key !== 'all' && Number(key) >= limit)
+    .sort(([a], [b]) => Number(a) - Number(b))[0]?.[1]
+}
 
 function oppCacheKey(options?: { type?: OpportunityType; limit?: number }): string {
   return `${options?.type ?? 'all'}:${options?.limit ?? 'all'}`
@@ -89,8 +99,9 @@ export function getCachedPublishedOpportunities(options?: {
 }
 
 export function getCachedApprovedInstitutions(limit?: number): Institution[] | null {
-  if (!institutionsCache) return null
-  return limit ? institutionsCache.data.slice(0, limit) : institutionsCache.data
+  const entry = institutionCacheEntry(limit)
+  if (!entry) return null
+  return limit ? entry.data.slice(0, limit) : entry.data
 }
 
 export async function fetchPublishedOpportunities(options?: {
@@ -156,21 +167,22 @@ export async function fetchApprovedInstitutions(
   limit?: number,
 ): Promise<Institution[]> {
   if (!supabase) return []
-  const isFresh = institutionsCache && Date.now() - institutionsCache.ts < CACHE_TTL_MS
-  if (isFresh && institutionsCache) {
-    return limit ? institutionsCache.data.slice(0, limit) : institutionsCache.data
-  }
+  const key = limit ? String(limit) : 'all'
+  const cached = institutionCacheEntry(limit)
+  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) return limit ? cached.data.slice(0, limit) : cached.data
 
-  if (!institutionsInFlight) {
-    institutionsInFlight = (async () => {
-      const { data, error } = await supabase
+  let request = institutionsInFlight.get(key)
+  if (!request) {
+    request = (async () => {
+      let query = supabase
         .from('institutions')
         .select('id,name,institution_type,description,address')
         .eq('verification_status', 'approved')
         .order('name', { ascending: true })
+      if (limit) query = query.limit(limit)
+      const { data, error } = await query
 
-      institutionsInFlight = null
-      if (error || !data) return institutionsCache?.data ?? []
+      if (error || !data) return cached ? (limit ? cached.data.slice(0, limit) : cached.data) : []
 
       const mapped = data.map((row) => ({
         id: row.id,
@@ -181,11 +193,12 @@ export async function fetchApprovedInstitutions(
           row.description ?? 'Verified DHIU Career Connect partner institution.',
         location: row.address ?? 'Kerala, India',
       }))
-      institutionsCache = { data: mapped, ts: Date.now() }
+      institutionsCache.set(key, { data: mapped, ts: Date.now() })
       return mapped
     })()
+    institutionsInFlight.set(key, request)
+    const clear = () => { if (institutionsInFlight.get(key) === request) institutionsInFlight.delete(key) }
+    void request.then(clear, clear)
   }
-
-  const all = await institutionsInFlight
-  return limit ? all.slice(0, limit) : all
+  return request
 }

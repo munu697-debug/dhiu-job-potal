@@ -67,6 +67,13 @@ const STATUS_BADGE: Record<string, string> = {
   withdrawn: 'bg-slate-100 text-slate-600',
 }
 
+function fetchMyApplications(userId: string) {
+  return supabase!.from('applications')
+    .select('id,status,cover_letter,interview_at,submitted_at,opportunities(id,title,slug,opportunity_type,location,institutions(name)),application_events(id,previous_status,new_status,notes,created_at)')
+    .eq('applicant_id', userId)
+    .order('submitted_at', { ascending: false })
+}
+
 export function MyApplicationsPage() {
   const { session, role } = useAuth()
   const userId = session?.user.id
@@ -92,13 +99,7 @@ export function MyApplicationsPage() {
     setLoading(true)
     setError('')
     const [appRes, trainingRes, progRes] = await Promise.all([
-      supabase
-        .from('applications')
-        .select(
-          'id,status,cover_letter,interview_at,submitted_at,opportunities(id,title,slug,opportunity_type,location,institutions(name)),application_events(id,previous_status,new_status,notes,created_at)',
-        )
-        .eq('applicant_id', userId)
-        .order('submitted_at', { ascending: false }),
+      fetchMyApplications(userId),
       supabase
         .from('training_programme_applications')
         .select('id,reference_number,intake_year,dhiu_programme,status,internal_notes,created_at')
@@ -128,7 +129,7 @@ export function MyApplicationsPage() {
   }, [reload])
 
   async function withdraw(id: string) {
-    if (!supabase) return
+    if (!supabase || !userId) return
     setBusyId(id)
     setError('')
     setMessage('')
@@ -138,7 +139,9 @@ export function MyApplicationsPage() {
     if (rpcError) setError(rpcError.message)
     else {
       setMessage('Application withdrawn.')
-      await reload()
+      const { data, error: refreshError } = await fetchMyApplications(userId)
+      if (refreshError) setError(refreshError.message)
+      else setItems((data ?? []) as unknown as ApplicantApplication[])
     }
     setBusyId(null)
   }

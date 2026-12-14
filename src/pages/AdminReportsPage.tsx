@@ -24,17 +24,24 @@ export function AdminReportsPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  const reloadAnnouncements = useCallback(async () => {
+    if (!supabase) return
+    const { data, error: loadError } = await supabase
+      .from('announcements')
+      .select('id,title,content,is_published,created_at')
+      .order('created_at', { ascending: false })
+    if (loadError) setError(loadError.message)
+    else setAnnouncements((data ?? []) as AnnouncementRow[])
+  }, [])
+
   const reload = useCallback(async () => {
     if (!supabase) return
-    const [u, i, o, a, ann] = await Promise.all([
+    const [u, i, o, a] = await Promise.all([
       supabase.from('profiles').select('id', { count: 'exact', head: true }),
       supabase.from('institutions').select('id', { count: 'exact', head: true }),
       supabase.from('opportunities').select('id', { count: 'exact', head: true }),
       supabase.from('applications').select('id', { count: 'exact', head: true }),
-      supabase
-        .from('announcements')
-        .select('id,title,content,is_published,created_at')
-        .order('created_at', { ascending: false }),
+      reloadAnnouncements(),
     ])
 
     setCounts({
@@ -43,8 +50,7 @@ export function AdminReportsPage() {
       opportunities: o.count ?? 0,
       applications: a.count ?? 0,
     })
-    setAnnouncements((ann.data ?? []) as AnnouncementRow[])
-  }, [])
+  }, [reloadAnnouncements])
 
   useEffect(() => {
     void Promise.resolve().then(reload)
@@ -64,15 +70,16 @@ export function AdminReportsPage() {
     else {
       setTitle('')
       setContent('')
-      await reload()
+      await reloadAnnouncements()
     }
     setBusy(false)
   }
 
   async function deleteAnnouncement(id: string) {
     if (!supabase) return
-    await supabase.rpc('admin_delete_announcement', { p_id: id })
-    await reload()
+    const { error: deleteError } = await supabase.rpc('admin_delete_announcement', { p_id: id })
+    if (deleteError) setError(deleteError.message)
+    else await reloadAnnouncements()
   }
 
   return (
