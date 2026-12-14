@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import graduateImg from '../assets/dhiu-graduate.png'
 import howItWorkImg from '../assets/how-it-work.png'
+import { ScrollReveal } from '../components/common/ScrollReveal'
 import { OpportunityCard } from '../components/opportunities/OpportunityCard'
 import {
   fetchApprovedInstitutions,
@@ -244,16 +245,18 @@ export function HomePage() {
       {/* 2. TRUSTED BY INSTITUTIONS STRIP */}
       <section className="border-y border-slate-100 bg-slate-50/50 py-12">
         <div className="mx-auto max-w-7xl px-4 text-center sm:px-6 lg:px-8">
-          <h2 className="font-display text-xl font-bold text-slate-900 sm:text-2xl">
-            Trusted by{' '}
-            <span className="inline-block rounded-lg bg-edu-600 px-3 py-0.5 text-white">
-              DHIU-affiliated
-            </span>{' '}
-            institutions
-          </h2>
-          <p className="mx-auto mt-2 max-w-xl text-xs text-slate-500 sm:text-sm">
-            Verified educational institutes, mosques, SMF wings, and approved partner organisations.
-          </p>
+          <ScrollReveal>
+            <h2 className="font-display text-xl font-bold text-slate-900 sm:text-2xl">
+              Trusted by{' '}
+              <span className="inline-block rounded-lg bg-edu-600 px-3 py-0.5 text-white">
+                DHIU-affiliated
+              </span>{' '}
+              institutions
+            </h2>
+            <p className="mx-auto mt-2 max-w-xl text-xs text-slate-500 sm:text-sm">
+              Verified educational institutes, mosques, SMF wings, and approved partner organisations.
+            </p>
+          </ScrollReveal>
 
           {institutions.length === 0 ? (
             <p className="mt-6 text-xs text-slate-500">
@@ -261,19 +264,20 @@ export function HomePage() {
             </p>
           ) : (
             <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-              {institutions.map((inst) => (
-                <Link
-                  key={inst.id}
-                  to="/institutions"
-                  className="flex items-center justify-center gap-2 rounded-xl border border-slate-100 bg-white px-3 py-3 text-left shadow-xs transition-all hover:border-edu-200 hover:shadow-sm"
-                >
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-edu-50 text-[11px] font-bold text-edu-600">
-                    {inst.shortCode}
-                  </span>
-                  <span className="truncate text-xs font-semibold text-slate-700">
-                    {inst.name}
-                  </span>
-                </Link>
+              {institutions.map((inst, idx) => (
+                <ScrollReveal key={inst.id} delay={idx * 60}>
+                  <Link
+                    to="/institutions"
+                    className="flex items-center justify-center gap-2 rounded-xl border border-slate-100 bg-white px-3 py-3 text-left shadow-xs transition-all hover:border-edu-200 hover:shadow-sm"
+                  >
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-edu-50 text-[11px] font-bold text-edu-600">
+                      {inst.shortCode}
+                    </span>
+                    <span className="truncate text-xs font-semibold text-slate-700">
+                      {inst.name}
+                    </span>
+                  </Link>
+                </ScrollReveal>
               ))}
             </div>
           )}
@@ -284,7 +288,7 @@ export function HomePage() {
       <section id="how-it-works" className="bg-white py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid items-center gap-12 lg:grid-cols-12">
-            <div className="relative flex justify-center lg:col-span-5">
+            <ScrollReveal className="relative flex justify-center lg:col-span-5">
               <div className="relative flex items-center justify-center">
                 <div
                   aria-hidden="true"
@@ -296,44 +300,45 @@ export function HomePage() {
                   className="relative z-10 h-[340px] w-auto object-contain drop-shadow-md sm:h-[400px]"
                 />
               </div>
-            </div>
+            </ScrollReveal>
 
             <div className="lg:col-span-7">
-              <span className="text-xs font-bold uppercase tracking-widest text-edu-600">
-                Simple Workflow
-              </span>
-              <h2 className="mt-2 font-display text-3xl font-extrabold text-slate-900 sm:text-4xl">
-                How It Works
-              </h2>
-              <p className="mt-2 text-sm text-slate-600 sm:text-base">
-                A transparent, role-verified process designed for Hudawis, Degree &amp; PG students, and partner institutions.
-              </p>
+              <ScrollReveal>
+                <span className="text-xs font-bold uppercase tracking-widest text-edu-600">
+                  Simple Workflow
+                </span>
+                <h2 className="mt-2 font-display text-3xl font-extrabold text-slate-900 sm:text-4xl">
+                  How It Works
+                </h2>
+                <p className="mt-2 text-sm text-slate-600 sm:text-base">
+                  A transparent, role-verified process designed for Hudawis, Degree &amp; PG students, and partner institutions.
+                </p>
+              </ScrollReveal>
 
               <div className="mt-8 space-y-4">
                 {HOW_IT_WORKS_STEPS.map((step, index) => {
                   const Icon = step.icon
                   return (
-                    <div
-                      key={step.title}
-                      className="flex items-start gap-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-xs transition-all hover:border-edu-200 hover:shadow-md"
-                    >
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-edu-600 text-white">
-                        <Icon className="h-5 w-5" />
-                      </span>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-edu-600">
-                            0{index + 1}
-                          </span>
-                          <h3 className="font-display text-base font-bold text-slate-900">
-                            {step.title}
-                          </h3>
+                    <ScrollReveal key={step.title} delay={index * 90}>
+                      <div className="flex items-start gap-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-xs transition-all hover:border-edu-200 hover:shadow-md">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-edu-600 text-white">
+                          <Icon className="h-5 w-5" />
+                        </span>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-edu-600">
+                              0{index + 1}
+                            </span>
+                            <h3 className="font-display text-base font-bold text-slate-900">
+                              {step.title}
+                            </h3>
+                          </div>
+                          <p className="mt-1 text-sm text-slate-600">
+                            {step.description}
+                          </p>
                         </div>
-                        <p className="mt-1 text-sm text-slate-600">
-                          {step.description}
-                        </p>
                       </div>
-                    </div>
+                    </ScrollReveal>
                   )
                 })}
               </div>
@@ -346,7 +351,7 @@ export function HomePage() {
       <section className="border-t border-slate-100 bg-slate-50/50 py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid gap-10 lg:grid-cols-12">
-            <div className="flex flex-col justify-between lg:col-span-3">
+            <ScrollReveal className="flex flex-col justify-between lg:col-span-3">
               <div>
                 <span className="text-xs font-bold uppercase tracking-widest text-edu-600">
                   Live Listings
@@ -368,48 +373,53 @@ export function HomePage() {
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
-            </div>
+            </ScrollReveal>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:col-span-9 xl:grid-cols-3">
               {latestOpportunities.length === 0 ? (
-                <div className="col-span-full rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center">
-                  <p className="font-display text-base font-bold text-slate-900">
-                    No published opportunities yet
-                  </p>
-                  <p className="mt-1 text-sm text-slate-500">
-                    Approved institutions can submit opportunities for DHIU admin publication.
-                  </p>
-                </div>
+                <ScrollReveal className="col-span-full">
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center">
+                    <p className="font-display text-base font-bold text-slate-900">
+                      No published opportunities yet
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Approved institutions can submit opportunities for DHIU admin publication.
+                    </p>
+                  </div>
+                </ScrollReveal>
               ) : (
                 latestOpportunities.map((opp, idx) => (
-                  <OpportunityCard
-                    key={opp.id}
-                    opportunity={opp}
-                    highlighted={idx === 1}
-                  />
+                  <ScrollReveal key={opp.id} delay={idx * 80} className="h-full">
+                    <OpportunityCard
+                      opportunity={opp}
+                      highlighted={idx === 1}
+                    />
+                  </ScrollReveal>
                 ))
               )}
 
-              <Link
-                to="/jobs"
-                className="flex h-full flex-col justify-between rounded-2xl border border-edu-100 bg-edu-50/70 p-6 transition-all hover:border-edu-300 hover:bg-edu-50"
-              >
-                <div>
-                  <span className="inline-flex rounded-full bg-white px-3 py-1 text-xs font-semibold text-edu-600 shadow-2xs">
-                    4 Opportunity Tracks
+              <ScrollReveal delay={latestOpportunities.length * 80} className="h-full">
+                <Link
+                  to="/jobs"
+                  className="flex h-full flex-col justify-between rounded-2xl border border-edu-100 bg-edu-50/70 p-6 transition-all hover:border-edu-300 hover:bg-edu-50"
+                >
+                  <div>
+                    <span className="inline-flex rounded-full bg-white px-3 py-1 text-xs font-semibold text-edu-600 shadow-2xs">
+                      4 Opportunity Tracks
+                    </span>
+                    <p className="mt-6 font-display text-3xl font-extrabold text-slate-900">
+                      {latestOpportunities.length}
+                    </p>
+                    <p className="mt-1 text-sm font-medium text-slate-600">
+                      Published opportunities across Hudawi, Degree &amp; PG tracks
+                    </p>
+                  </div>
+                  <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-bold text-edu-600">
+                    Explore all opportunities
+                    <ArrowRight className="h-4 w-4" />
                   </span>
-                  <p className="mt-6 font-display text-3xl font-extrabold text-slate-900">
-                    {latestOpportunities.length}
-                  </p>
-                  <p className="mt-1 text-sm font-medium text-slate-600">
-                    Published opportunities across Hudawi, Degree &amp; PG tracks
-                  </p>
-                </div>
-                <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-bold text-edu-600">
-                  Explore all opportunities
-                  <ArrowRight className="h-4 w-4" />
-                </span>
-              </Link>
+                </Link>
+              </ScrollReveal>
             </div>
           </div>
         </div>
@@ -418,33 +428,35 @@ export function HomePage() {
       {/* 5. ABOUT DHIU CAREER CONNECT */}
       <section className="border-t border-slate-100 bg-edu-600 py-16 text-white">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid items-center gap-8 lg:grid-cols-12">
-            <div className="lg:col-span-8">
-              <span className="text-xs font-bold uppercase tracking-widest text-edu-100">
-                About DHIU Career Connect
-              </span>
-              <h2 className="mt-2 font-display text-2xl font-extrabold sm:text-3xl">
-                Built for Darul Huda Graduates, Students &amp; Partner Institutions
-              </h2>
-              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-edu-50 sm:text-base">
-                Every user and institution on DHIU Career Connect undergoes structured verification, ensuring authentic academic exchanges, DORA fellowships, internships, and employment placements.
-              </p>
+          <ScrollReveal>
+            <div className="grid items-center gap-8 lg:grid-cols-12">
+              <div className="lg:col-span-8">
+                <span className="text-xs font-bold uppercase tracking-widest text-edu-100">
+                  About DHIU Career Connect
+                </span>
+                <h2 className="mt-2 font-display text-2xl font-extrabold sm:text-3xl">
+                  Built for Darul Huda Graduates, Students &amp; Partner Institutions
+                </h2>
+                <p className="mt-3 max-w-2xl text-sm leading-relaxed text-edu-50 sm:text-base">
+                  Every user and institution on DHIU Career Connect undergoes structured verification, ensuring authentic academic exchanges, DORA fellowships, internships, and employment placements.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-3 lg:col-span-4 lg:justify-end">
+                <Link
+                  to="/about"
+                  className="rounded-full border border-white/30 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+                >
+                  Learn More
+                </Link>
+                <Link
+                  to="/register"
+                  className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-edu-600 shadow-sm transition-colors hover:bg-edu-50"
+                >
+                  Get Started
+                </Link>
+              </div>
             </div>
-            <div className="flex flex-wrap gap-3 lg:col-span-4 lg:justify-end">
-              <Link
-                to="/about"
-                className="rounded-full border border-white/30 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10"
-              >
-                Learn More
-              </Link>
-              <Link
-                to="/register"
-                className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-edu-600 shadow-sm transition-colors hover:bg-edu-50"
-              >
-                Get Started
-              </Link>
-            </div>
-          </div>
+          </ScrollReveal>
         </div>
       </section>
     </div>
