@@ -23,6 +23,7 @@ import {
   type InstitutionCategoryOption,
 } from '../data/programmeFormsData'
 import { ExportButtons } from '../components/common/ExportButtons'
+import { ConfirmDeleteModal } from '../components/common/ConfirmDeleteModal'
 import { StatRingCard } from '../components/dashboard/StatRingCard'
 import type { ExportSection } from '../lib/utils/exportDetails'
 
@@ -113,6 +114,9 @@ export function AdminInstitutionsPage() {
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [deleteTarget, setDeleteTarget] = useState<InstitutionRow[] | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [showAdd, setShowAdd] = useState(false)
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [addMode, setAddMode] = useState<'single' | 'excel'>('single')
@@ -182,6 +186,34 @@ export function AdminInstitutionsPage() {
       await reload()
     }
     setBusyId(null)
+  }
+
+  async function confirmDeleteInstitutions() {
+    if (!supabase || !deleteTarget || deleteTarget.length === 0) return
+    setDeleting(true)
+    setError('')
+    setMessage('')
+    const ids = deleteTarget.map((i) => i.id)
+    const { error: rpcError } = await supabase.rpc('admin_delete_institutions', {
+      p_institution_ids: ids,
+    })
+    if (rpcError) {
+      setError(rpcError.message)
+    } else {
+      setMessage(
+        ids.length === 1
+          ? `Deleted ${deleteTarget[0].name}.`
+          : `Deleted ${ids.length} selected institutions.`,
+      )
+      setSelectedIds((prev) => {
+        const next = new Set(prev)
+        ids.forEach((id) => next.delete(id))
+        return next
+      })
+      await reload()
+    }
+    setDeleting(false)
+    setDeleteTarget(null)
   }
 
   async function handleCreateInstitution(e: FormEvent<HTMLFormElement>) {
@@ -339,6 +371,31 @@ export function AdminInstitutionsPage() {
     filter === 'all'
       ? items
       : items.filter((item) => item.verification_status === filter)
+
+  const allVisibleSelected =
+    visible.length > 0 && visible.every((inst) => selectedIds.has(inst.id))
+  const selectedInstitutions = items.filter((inst) => selectedIds.has(inst.id))
+
+  function toggleSelectAll() {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (allVisibleSelected) {
+        visible.forEach((inst) => next.delete(inst.id))
+      } else {
+        visible.forEach((inst) => next.add(inst.id))
+      }
+      return next
+    })
+  }
+
+  function toggleSelectOne(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -649,6 +706,52 @@ export function AdminInstitutionsPage() {
         </div>
       </div>
 
+      {visible.length > 0 && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 transition-colors ${
+            selectedInstitutions.length > 0
+              ? 'border-edu-200 bg-edu-50/80 shadow-2xs'
+              : 'border-slate-100 bg-white shadow-2xs'
+          }`}
+        >
+          <label className="inline-flex cursor-pointer items-center gap-2.5 text-xs font-semibold text-slate-700 select-none">
+            <input
+              type="checkbox"
+              checked={allVisibleSelected}
+              onChange={toggleSelectAll}
+              className="h-4 w-4 cursor-pointer rounded border-slate-300 accent-edu-600"
+            />
+            <span>Select all ({visible.length})</span>
+            {selectedInstitutions.length > 0 && (
+              <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-edu-600 px-2 text-[11px] font-bold text-white">
+                {selectedInstitutions.length} selected
+              </span>
+            )}
+          </label>
+
+          {selectedInstitutions.length > 0 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(selectedInstitutions)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-red-700 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete Selected
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {error && (
         <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm text-red-800">
           {error}
@@ -670,13 +773,26 @@ export function AdminInstitutionsPage() {
         </div>
       ) : (
         <div className={viewMode === 'grid' ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'space-y-4'}>
-          {visible.map((inst) => (
+          {visible.map((inst) => {
+            const isSelected = selectedIds.has(inst.id)
+            return (
             <article
               key={inst.id}
-              className="rounded-3xl border border-slate-100 bg-white p-6 shadow-xs"
+              className={`rounded-3xl border bg-white p-6 shadow-xs transition-all ${
+                isSelected
+                  ? 'border-edu-500 ring-2 ring-edu-100'
+                  : 'border-slate-100'
+              }`}
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => toggleSelectOne(inst.id)}
+                    aria-label={`Select ${inst.name}`}
+                    className="mt-3 h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 accent-edu-600"
+                  />
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-edu-50 text-edu-600">
                     <Building2 className="h-5 w-5" />
                   </span>
@@ -747,47 +863,81 @@ export function AdminInstitutionsPage() {
                   />
                 </label>
 
-                <div className="flex flex-wrap gap-2.5">
-                  {inst.verification_status !== 'approved' && (
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={() => void handleDecision(inst.id, 'approved')}
-                      className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
-                    >
-                      {inst.verification_status === 'suspended'
-                        ? 'Reactivate (Approve)'
-                        : 'Approve'}
-                    </button>
-                  )}
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap gap-2.5">
+                    {inst.verification_status !== 'approved' && (
+                      <button
+                        type="button"
+                        disabled={busyId !== null || deleting}
+                        onClick={() => void handleDecision(inst.id, 'approved')}
+                        className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
+                      >
+                        {inst.verification_status === 'suspended'
+                          ? 'Reactivate (Approve)'
+                          : 'Approve'}
+                      </button>
+                    )}
 
-                  {inst.verification_status === 'pending' && (
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={() => void handleDecision(inst.id, 'rejected')}
-                      className="rounded-full border border-red-200 px-5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
-                    >
-                      Reject
-                    </button>
-                  )}
+                    {inst.verification_status === 'pending' && (
+                      <button
+                        type="button"
+                        disabled={busyId !== null || deleting}
+                        onClick={() => void handleDecision(inst.id, 'rejected')}
+                        className="rounded-full border border-red-200 px-5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        Reject
+                      </button>
+                    )}
 
-                  {inst.verification_status === 'approved' && (
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={() => void handleDecision(inst.id, 'suspended')}
-                      className="rounded-full border border-red-200 px-5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
-                    >
-                      Suspend
-                    </button>
-                  )}
+                    {inst.verification_status === 'approved' && (
+                      <button
+                        type="button"
+                        disabled={busyId !== null || deleting}
+                        onClick={() => void handleDecision(inst.id, 'suspended')}
+                        className="rounded-full border border-red-200 px-5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        Suspend
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={busyId !== null || deleting}
+                    onClick={() => setDeleteTarget([inst])}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-4 py-2 text-xs font-semibold text-red-600 transition-colors hover:bg-red-600 hover:text-white disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete
+                  </button>
                 </div>
               </div>
             </article>
-          ))}
+            )
+          })}
         </div>
       )}
+
+      <ConfirmDeleteModal
+        open={deleteTarget !== null}
+        title={
+          deleteTarget && deleteTarget.length > 1
+            ? `Delete ${deleteTarget.length} Institutions?`
+            : 'Delete Institution?'
+        }
+        description="This will permanently delete the selected institution(s) along with their posted opportunities and applications."
+        items={
+          deleteTarget?.map((i) => `${i.name} — ${i.official_email}`) ?? []
+        }
+        confirmLabel={
+          deleteTarget && deleteTarget.length > 1
+            ? `Delete ${deleteTarget.length} Institutions`
+            : 'Delete Institution'
+        }
+        busy={deleting}
+        onConfirm={() => void confirmDeleteInstitutions()}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   )
 }

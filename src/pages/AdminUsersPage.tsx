@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Clock, Search, ShieldAlert, UserCheck, Users } from 'lucide-react'
+import { Clock, MoreVertical, Search, ShieldAlert, Trash2, UserCheck, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
+import { useAuth } from '../features/auth/AuthContext'
+import { ConfirmDeleteModal } from '../components/common/ConfirmDeleteModal'
 import { ExportButtons } from '../components/common/ExportButtons'
 import { StatRingCard } from '../components/dashboard/StatRingCard'
 import type { ExportSection } from '../lib/utils/exportDetails'
@@ -78,11 +80,22 @@ function userToSections(user: AdminUserRow): ExportSection[] {
 }
 
 export function AdminUsersPage() {
+  const { profile } = useAuth()
+  const currentUserId = profile?.id ?? null
   const [users, setUsers] = useState<AdminUserRow[]>([])
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState('all')
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [deleteTarget, setDeleteTarget] = useState<AdminUserRow[] | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [openMenu, setOpenMenu] = useState<{
+    user: AdminUserRow
+    top?: number
+    bottom?: number
+    right: number
+  } | null>(null)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
@@ -156,6 +169,24 @@ export function AdminUsersPage() {
     void Promise.resolve().then(reload)
   }, [reload])
 
+  useEffect(() => {
+    if (!openMenu) return
+    function closeMenu() {
+      setOpenMenu(null)
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpenMenu(null)
+    }
+    window.addEventListener('mousedown', closeMenu)
+    window.addEventListener('scroll', closeMenu, true)
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('mousedown', closeMenu)
+      window.removeEventListener('scroll', closeMenu, true)
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [openMenu])
+
   async function toggleStatus(user: AdminUserRow) {
     if (!supabase) return
     const nextStatus = user.account_status === 'active' ? 'suspended' : 'active'
@@ -178,6 +209,34 @@ export function AdminUsersPage() {
     setBusyId(null)
   }
 
+  async function confirmDeleteUsers() {
+    if (!supabase || !deleteTarget || deleteTarget.length === 0) return
+    setDeleting(true)
+    setError('')
+    setMessage('')
+    const ids = deleteTarget.map((u) => u.id)
+    const { error: rpcError } = await supabase.rpc('admin_delete_users', {
+      p_user_ids: ids,
+    })
+    if (rpcError) {
+      setError(rpcError.message)
+    } else {
+      setMessage(
+        ids.length === 1
+          ? `Deleted ${deleteTarget[0].full_name}.`
+          : `Deleted ${ids.length} selected users.`,
+      )
+      setSelectedIds((prev) => {
+        const next = new Set(prev)
+        ids.forEach((id) => next.delete(id))
+        return next
+      })
+      await reload()
+    }
+    setDeleting(false)
+    setDeleteTarget(null)
+  }
+
   const q = query.trim().toLowerCase()
   const filtered = users.filter((u) => {
     const matchesRole = roleFilter === 'all' || u.role === roleFilter
@@ -187,6 +246,34 @@ export function AdminUsersPage() {
       u.email.toLowerCase().includes(q)
     return matchesRole && matchesQ
   })
+
+  const selectableFiltered = filtered.filter((u) => u.id !== currentUserId)
+  const allFilteredSelected =
+    selectableFiltered.length > 0 &&
+    selectableFiltered.every((u) => selectedIds.has(u.id))
+  const selectedUsers = users.filter((u) => selectedIds.has(u.id))
+
+  function toggleSelectAll() {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (allFilteredSelected) {
+        selectableFiltered.forEach((u) => next.delete(u.id))
+      } else {
+        selectableFiltered.forEach((u) => next.add(u.id))
+      }
+      return next
+    })
+  }
+
+  function toggleSelectOne(id: string) {
+    if (id === currentUserId) return
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
 
   const totalUsers = users.length
   const activeUsers = users.filter((u) => getUserDisplayStatus(u) === 'active').length
@@ -290,6 +377,37 @@ export function AdminUsersPage() {
         </p>
       )}
 
+      {selectedUsers.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-edu-200 bg-edu-50/80 px-4 py-3 shadow-2xs">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-edu-600 px-2 text-xs font-bold text-white">
+              {selectedUsers.length}
+            </span>
+            <span className="text-xs font-semibold text-slate-800">
+              {selectedUsers.length === 1 ? '1 user selected' : `${selectedUsers.length} users selected`}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => setDeleteTarget(selectedUsers)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-red-700 disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete Selected
+            </button>
+          </div>
+        </div>
+      )}
+
       {loading ? (
         <div className="rounded-3xl border border-slate-100 bg-white p-8 text-sm text-slate-500">
           Loading users…
@@ -304,6 +422,16 @@ export function AdminUsersPage() {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold text-slate-600">
               <tr>
+                <th className="w-10 px-4 py-3.5">
+                  <input
+                    type="checkbox"
+                    checked={allFilteredSelected}
+                    disabled={selectableFiltered.length === 0}
+                    onChange={toggleSelectAll}
+                    aria-label="Select all users"
+                    className="h-4 w-4 cursor-pointer rounded border-slate-300 accent-edu-600 disabled:cursor-not-allowed disabled:opacity-40"
+                  />
+                </th>
                 <th className="px-5 py-3.5">Name</th>
                 <th className="px-5 py-3.5">Email</th>
                 <th className="px-5 py-3.5">Role</th>
@@ -313,10 +441,34 @@ export function AdminUsersPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map((user) => (
-                <tr key={user.id} className="hover:bg-slate-50/50">
+              {filtered.map((user) => {
+                const isSelf = user.id === currentUserId
+                const isSelected = selectedIds.has(user.id)
+                return (
+                <tr
+                  key={user.id}
+                  className={isSelected ? 'bg-edu-50/40 hover:bg-edu-50/60' : 'hover:bg-slate-50/50'}
+                >
+                  <td className="px-4 py-3.5">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      disabled={isSelf}
+                      onChange={() => toggleSelectOne(user.id)}
+                      aria-label={`Select ${user.full_name}`}
+                      title={isSelf ? 'You cannot delete your own active session' : `Select ${user.full_name}`}
+                      className="h-4 w-4 cursor-pointer rounded border-slate-300 accent-edu-600 disabled:cursor-not-allowed disabled:opacity-40"
+                    />
+                  </td>
                   <td className="px-5 py-3.5">
-                    <p className="font-semibold text-slate-900">{user.full_name}</p>
+                    <div className="flex items-center gap-1.5">
+                      <p className="font-semibold text-slate-900">{user.full_name}</p>
+                      {isSelf && (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                          You
+                        </span>
+                      )}
+                    </div>
                     {user.dhiu_id && (
                       <p className="text-[11px] text-slate-500">
                         DHIU ID: {user.dhiu_id}
@@ -368,27 +520,137 @@ export function AdminUsersPage() {
                     />
                   </td>
                   <td className="px-5 py-3.5 text-right">
-                    {user.role !== 'admin' && (
-                      <button
-                        type="button"
-                        disabled={busyId !== null}
-                        onClick={() => void toggleStatus(user)}
-                        className={`rounded-full px-3.5 py-1 text-xs font-semibold disabled:opacity-50 ${
-                          user.account_status === 'active'
-                            ? 'border border-red-200 text-red-700 hover:bg-red-50'
-                            : 'bg-edu-600 text-white hover:bg-edu-700'
-                        }`}
-                      >
-                        {user.account_status === 'active' ? 'Suspend' : 'Reactivate'}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      disabled={busyId !== null || deleting}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        if (openMenu?.user.id === user.id) {
+                          setOpenMenu(null)
+                          return
+                        }
+                        const rect = e.currentTarget.getBoundingClientRect()
+                        const openUp = window.innerHeight - rect.bottom < 140
+                        setOpenMenu({
+                          user,
+                          top: openUp ? undefined : rect.bottom + 6,
+                          bottom: openUp ? window.innerHeight - rect.top + 6 : undefined,
+                          right: window.innerWidth - rect.right,
+                        })
+                      }}
+                      aria-label={`Actions for ${user.full_name}`}
+                      aria-expanded={openMenu?.user.id === user.id}
+                      aria-haspopup="menu"
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors disabled:opacity-50 ${
+                        openMenu?.user.id === user.id
+                          ? 'border-edu-200 bg-edu-50 text-edu-700'
+                          : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                      }`}
+                    >
+                      <MoreVertical className="h-4 w-4" />
+                    </button>
                   </td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         </div>
       )}
+
+      {openMenu && (
+        <div
+          role="menu"
+          onMouseDown={(e) => e.stopPropagation()}
+          style={{
+            top: openMenu.top,
+            bottom: openMenu.bottom,
+            right: openMenu.right,
+          }}
+          className="fixed z-40 w-44 rounded-2xl border border-slate-100 bg-white p-1.5 shadow-xl ring-1 ring-slate-900/5"
+        >
+          {openMenu.user.role !== 'admin' && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={busyId !== null || deleting}
+              onClick={() => {
+                const target = openMenu.user
+                setOpenMenu(null)
+                void toggleStatus(target)
+              }}
+              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors disabled:opacity-50 ${
+                openMenu.user.account_status === 'active'
+                  ? 'text-amber-700 hover:bg-amber-50'
+                  : 'text-edu-700 hover:bg-edu-50'
+              }`}
+            >
+              {openMenu.user.account_status === 'active' ? (
+                <>
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  Suspend
+                </>
+              ) : (
+                <>
+                  <UserCheck className="h-3.5 w-3.5" />
+                  Reactivate
+                </>
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            disabled={openMenu.user.id === currentUserId || busyId !== null || deleting}
+            onClick={() => {
+              const target = openMenu.user
+              setOpenMenu(null)
+              setDeleteTarget([target])
+            }}
+            title={
+              openMenu.user.id === currentUserId
+                ? 'You cannot delete your own active account'
+                : `Delete ${openMenu.user.full_name}`
+            }
+            className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <span className="inline-flex items-center gap-2.5">
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </span>
+            {openMenu.user.id === currentUserId && (
+              <span className="text-[10px] font-medium text-slate-400">You</span>
+            )}
+          </button>
+        </div>
+      )}
+
+      <ConfirmDeleteModal
+        open={deleteTarget !== null}
+        title={
+          deleteTarget && deleteTarget.length > 1
+            ? `Delete ${deleteTarget.length} Users?`
+            : 'Delete User?'
+        }
+        description={
+          deleteTarget?.some((u) => u.role === 'admin')
+            ? 'This will permanently delete the selected account(s) — including Administrator access — along with their profile and associated records.'
+            : 'This will permanently delete the selected user account(s), profile data, and associated records.'
+        }
+        items={
+          deleteTarget?.map(
+            (u) => `${u.full_name} (${ROLE_DISPLAY[u.role] ?? u.role}) — ${u.email}`,
+          ) ?? []
+        }
+        confirmLabel={
+          deleteTarget && deleteTarget.length > 1
+            ? `Delete ${deleteTarget.length} Users`
+            : 'Delete User'
+        }
+        busy={deleting}
+        onConfirm={() => void confirmDeleteUsers()}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   )
 }
