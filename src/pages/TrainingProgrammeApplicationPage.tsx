@@ -13,6 +13,7 @@ import {
 } from '../data/programmeFormsData'
 import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
 import { CircularModalButton } from '../components/common/CircularModalButton'
+import { FieldError, fieldErrorClass } from '../components/common/FieldError'
 import { PaymentUploadSection, type PaymentReceiptFile } from '../components/common/PaymentUploadSection'
 
 const INTAKE_YEARS = [2026, 2027, 2028, 2029, 2030]
@@ -36,6 +37,16 @@ export function TrainingProgrammeApplicationPage({
     DEFAULT_TRAINING_CONFIG,
   )
   const [intakeYear, setIntakeYear] = useState<number>(2027)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  function clearFieldError(key: string) {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
+  }
 
   const programmes = getTrainingProgrammes(cfgRecord)
   const activeProgramme =
@@ -113,15 +124,20 @@ export function TrainingProgrammeApplicationPage({
   ) {
     if (!file) return
     setError('')
+    clearFieldError(kind)
     const maxBytes = kind === 'photo' || kind === 'signature' ? 5 * 1024 * 1024 : 9 * 1024 * 1024
     if (file.size > maxBytes) {
-      setError(
-        `${file.name} exceeds the maximum size limit (${kind === 'photo' || kind === 'signature' ? '5 MB' : '9 MB'}).`,
-      )
+      setFieldErrors((p) => ({
+        ...p,
+        [kind]: `${file.name} exceeds the maximum size limit (${kind === 'photo' || kind === 'signature' ? '5 MB' : '9 MB'}).`,
+      }))
       return
     }
     if (kind === 'arabic_cv' && file.type !== 'application/pdf') {
-      setError('CV in Arabic must be uploaded in PDF format.')
+      setFieldErrors((p) => ({
+        ...p,
+        [kind]: 'CV in Arabic must be uploaded in PDF format.',
+      }))
       return
     }
     const info: UploadedDocInfo = {
@@ -138,26 +154,26 @@ export function TrainingProgrammeApplicationPage({
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
+    const errors: Record<string, string> = {}
 
-    if (!photoDoc || !arabicCvDoc || !marklistDoc) {
-      setError('Please upload all three required documents (Photograph, Arabic CV, and Academic Marklist).')
-      return
-    }
-    const missingCustom = (activeProgramme.customDocuments ?? []).find(
-      (d) => d.required && !customDocs[d.id],
-    )
-    if (missingCustom) {
-      setError(`Please upload required document: ${missingCustom.label}.`)
-      return
+    if (!photoDoc) errors.photo = 'Photograph is required.'
+    if (!arabicCvDoc) errors.arabic_cv = 'CV in Arabic (PDF) is required.'
+    if (!marklistDoc) errors.marklist = 'Academic Marklist is required.'
+    for (const d of activeProgramme.customDocuments ?? []) {
+      if (d.required && !customDocs[d.id]) {
+        errors[`customDoc_${d.id}`] = `Please upload ${d.label}.`
+      }
     }
     const hasPayment = Boolean(activeProgramme.upiId?.trim() || activeProgramme.feeAmount?.trim())
     const requireReceipt = hasPayment && (activeProgramme.showPaymentUpload ?? true)
     if (requireReceipt && !paymentReceipt) {
-      setError('Please upload your payment receipt / screenshot.')
-      return
+      errors.paymentReceipt = 'Please upload your payment receipt / screenshot.'
     }
     if (!agreed) {
-      setError('Please read and agree to the Applicant Declaration.')
+      errors.agreed = 'Please read and agree to the Applicant Declaration.'
+    }
+    setFieldErrors(errors)
+    if (Object.keys(errors).length > 0) {
       return
     }
 
@@ -707,7 +723,7 @@ export function TrainingProgrammeApplicationPage({
           </h2>
           <div className="grid gap-4 sm:grid-cols-3">
             {/* Photograph */}
-            <div className="rounded-2xl border border-slate-200 p-4">
+            <div className={fieldErrorClass(Boolean(fieldErrors.photo), 'rounded-2xl border border-slate-200 p-4')}>
               <p className="text-xs font-bold text-slate-900">1. Photograph *</p>
               <p className="mt-1 text-[11px] text-slate-500">JPG/PNG, max 5 MB.</p>
               <label className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100">
@@ -725,10 +741,11 @@ export function TrainingProgrammeApplicationPage({
                   ✓ {photoDoc.fileName}
                 </p>
               )}
+              <FieldError message={fieldErrors.photo} />
             </div>
 
             {/* Arabic CV */}
-            <div className="rounded-2xl border border-slate-200 p-4">
+            <div className={fieldErrorClass(Boolean(fieldErrors.arabic_cv), 'rounded-2xl border border-slate-200 p-4')}>
               <p className="text-xs font-bold text-slate-900">2. CV in Arabic *</p>
               <p className="mt-1 text-[11px] text-slate-500">PDF format only, max 9 MB.</p>
               <label className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100">
@@ -746,10 +763,11 @@ export function TrainingProgrammeApplicationPage({
                   ✓ {arabicCvDoc.fileName}
                 </p>
               )}
+              <FieldError message={fieldErrors.arabic_cv} />
             </div>
 
             {/* Academic Marklist */}
-            <div className="rounded-2xl border border-slate-200 p-4">
+            <div className={fieldErrorClass(Boolean(fieldErrors.marklist), 'rounded-2xl border border-slate-200 p-4')}>
               <p className="text-xs font-bold text-slate-900">
                 3. {dhiuProgramme === 'Hudawi' ? 'DHIU PG Marklist *' : 'Zahrawiyya Degree Marklist *'}
               </p>
@@ -769,11 +787,13 @@ export function TrainingProgrammeApplicationPage({
                   ✓ {marklistDoc.fileName}
                 </p>
               )}
+              <FieldError message={fieldErrors.marklist} />
             </div>
             {(activeProgramme.customDocuments ?? []).map((docItem, idx) => {
               const val = customDocs[docItem.id] ?? null
+              const customErrKey = `customDoc_${docItem.id}`
               return (
-                <div key={docItem.id} className="rounded-2xl border border-slate-200 p-4">
+                <div key={docItem.id} className={fieldErrorClass(Boolean(fieldErrors[customErrKey]), 'rounded-2xl border border-slate-200 p-4')}>
                   <p className="text-xs font-bold text-slate-900">
                     {idx + 4}. {docItem.label} {docItem.required ? '*' : ''}
                   </p>
@@ -789,12 +809,13 @@ export function TrainingProgrammeApplicationPage({
                         const file = e.target.files?.[0] ?? null
                         if (!file) return
                         setError('')
+                        clearFieldError(customErrKey)
                         if (file.size > 9 * 1024 * 1024) {
-                          setError(`${file.name} exceeds 9 MB limit.`)
+                          setFieldErrors((p) => ({ ...p, [customErrKey]: `${file.name} exceeds 9 MB limit.` }))
                           return
                         }
                         if (docItem.pdfOnly && file.type !== 'application/pdf') {
-                          setError(`${docItem.label} must be a PDF file.`)
+                          setFieldErrors((p) => ({ ...p, [customErrKey]: `${docItem.label} must be a PDF file.` }))
                           return
                         }
                         setCustomDocs((p) => ({
@@ -814,6 +835,7 @@ export function TrainingProgrammeApplicationPage({
                       ✓ {val.fileName}
                     </p>
                   )}
+                  <FieldError message={fieldErrors[customErrKey]} />
                 </div>
               )
             })}
@@ -825,21 +847,27 @@ export function TrainingProgrammeApplicationPage({
           <h2 className="font-display text-lg font-bold text-slate-900">
             Applicant Declaration
           </h2>
-          <label className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-700">
-            <input
-              type="checkbox"
-              checked={agreed}
-              onChange={(e) => setAgreed(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-edu-600"
-            />
-            <span>
-              I declare that the information provided in this application is true and complete to
-              the best of my knowledge. I understand that the information and documents submitted
-              may be verified by DHIU/OGEA and that submission of this application does not
-              automatically guarantee selection for the One-Year Training Programme at Mohammed VI
-              Institute, Morocco.
-            </span>
-          </label>
+          <div>
+            <label className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-700">
+              <input
+                type="checkbox"
+                checked={agreed}
+                onChange={(e) => {
+                  setAgreed(e.target.checked)
+                  clearFieldError('agreed')
+                }}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-edu-600"
+              />
+              <span>
+                I declare that the information provided in this application is true and complete to
+                the best of my knowledge. I understand that the information and documents submitted
+                may be verified by DHIU/OGEA and that submission of this application does not
+                automatically guarantee selection for the One-Year Training Programme at Mohammed VI
+                Institute, Morocco.
+              </span>
+            </label>
+            <FieldError message={fieldErrors.agreed} />
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-xs font-semibold text-slate-700">
               Applicant&apos;s Name *
@@ -863,23 +891,27 @@ export function TrainingProgrammeApplicationPage({
           </div>
         </section>
 
-        <PaymentUploadSection
-          sectionTitle="Application Fee Payment"
-          upiId={activeProgramme.upiId}
-          feeAmount={activeProgramme.feeAmount}
-          showUpload={activeProgramme.showPaymentUpload ?? true}
-          transactionRef={transactionRef}
-          onTransactionRefChange={setTransactionRef}
-          receipt={paymentReceipt}
-          onReceiptSelect={(file) => {
-            if (!file) return
-            if (file.size > 9 * 1024 * 1024) {
-              setError(`${file.name} exceeds 9 MB limit.`)
-              return
-            }
-            setPaymentReceipt({ fileName: file.name, fileSize: file.size, file })
-          }}
-        />
+        <div>
+          <PaymentUploadSection
+            sectionTitle="Application Fee Payment"
+            upiId={activeProgramme.upiId}
+            feeAmount={activeProgramme.feeAmount}
+            showUpload={activeProgramme.showPaymentUpload ?? true}
+            transactionRef={transactionRef}
+            onTransactionRefChange={setTransactionRef}
+            receipt={paymentReceipt}
+            onReceiptSelect={(file) => {
+              if (!file) return
+              clearFieldError('paymentReceipt')
+              if (file.size > 9 * 1024 * 1024) {
+                setFieldErrors((p) => ({ ...p, paymentReceipt: `${file.name} exceeds 9 MB limit.` }))
+                return
+              }
+              setPaymentReceipt({ fileName: file.name, fileSize: file.size, file })
+            }}
+          />
+          <FieldError message={fieldErrors.paymentReceipt} />
+        </div>
 
         <div className="pt-2">
           <button

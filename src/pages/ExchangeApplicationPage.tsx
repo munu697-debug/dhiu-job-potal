@@ -12,6 +12,7 @@ import {
 } from '../data/programmeFormsData'
 import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
 import { CircularModalButton } from '../components/common/CircularModalButton'
+import { FieldError, fieldErrorClass } from '../components/common/FieldError'
 import { PaymentUploadSection, type PaymentReceiptFile } from '../components/common/PaymentUploadSection'
 
 interface UploadedMeta {
@@ -28,6 +29,16 @@ export function ExchangeApplicationPage() {
     DEFAULT_EXCHANGE_CONFIG,
   )
   const [loadingCfg, setLoadingCfg] = useState(true)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  function clearFieldError(key: string) {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
+  }
 
   // 1. Exchange Programme Selection
   const [selectedUniversity, setSelectedUniversity] = useState('')
@@ -110,11 +121,15 @@ export function ExchangeApplicationPage() {
     file: File | null,
     setter: (v: UploadedMeta | null) => void,
     maxMb = 9,
+    fieldKey?: string,
   ) {
     if (!file) return
     setError('')
+    if (fieldKey) clearFieldError(fieldKey)
     if (file.size > maxMb * 1024 * 1024) {
-      setError(`${file.name} exceeds ${maxMb} MB limit.`)
+      const msg = `${file.name} exceeds ${maxMb} MB limit.`
+      if (fieldKey) setFieldErrors((p) => ({ ...p, [fieldKey]: msg }))
+      else setError(msg)
       return
     }
     setter({ fileName: file.name, fileSize: file.size, file })
@@ -213,25 +228,27 @@ export function ExchangeApplicationPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
-    if (!photo || !noc || !recLetter || !marklist || !sop) {
-      setError('Please upload all five required documents.')
-      return
-    }
-    const missingCustomDoc = (cfgRecord.config.customDocuments ?? []).find(
-      (d) => d.required && !customDocs[d.id],
-    )
-    if (missingCustomDoc) {
-      setError(`Please upload required document: ${missingCustomDoc.label}.`)
-      return
+    const errors: Record<string, string> = {}
+    if (!photo) errors.photo = 'Student Photograph is required.'
+    if (!noc) errors.noc = 'No Objection Certificate (NOC) is required.'
+    if (!recLetter) errors.recLetter = 'Recommendation Letter is required.'
+    if (!marklist) errors.marklist = 'Last Semester Marklist is required.'
+    if (!sop) errors.sop = 'Statement of Purpose (SOP) is required.'
+    for (const d of cfgRecord.config.customDocuments ?? []) {
+      if (d.required && !customDocs[d.id]) {
+        errors[`customDoc_${d.id}`] = `Please upload ${d.label}.`
+      }
     }
     const hasPayment = Boolean(cfgRecord.config.upiId?.trim() || cfgRecord.config.feeAmount?.trim())
     const requireReceipt = hasPayment && (cfgRecord.config.showPaymentUpload ?? true)
     if (requireReceipt && !paymentReceipt) {
-      setError('Please upload your payment receipt / screenshot.')
-      return
+      errors.paymentReceipt = 'Please upload your payment receipt / screenshot.'
     }
     if (!agreed) {
-      setError('Please read and agree to the Applicant Declaration.')
+      errors.agreed = 'Please read and agree to the Applicant Declaration.'
+    }
+    setFieldErrors(errors)
+    if (Object.keys(errors).length > 0) {
       return
     }
     setSubmitting(true)
@@ -736,14 +753,14 @@ export function ExchangeApplicationPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {(
               [
-                ['1. Student Photograph *', 'JPG/PNG, max 6 MB', photo, setPhoto, 'image/png,image/jpeg', 6],
-                ['2. No Objection Certificate (NOC) *', 'Signed by Principal/AA (PDF)', noc, setNoc, '.pdf,image/*', 9],
-                ['3. Recommendation Letter *', 'Signed by Academic Guide (PDF)', recLetter, setRecLetter, '.pdf,image/*', 9],
-                ['4. Last Semester Marklist *', 'Official result sheet', marklist, setMarklist, '.pdf,image/*', 9],
-                ['5. Statement of Purpose (SOP) *', 'Academic interests & goals (PDF)', sop, setSop, '.pdf,.doc,.docx', 9],
+                ['photo', '1. Student Photograph *', 'JPG/PNG, max 6 MB', photo, setPhoto, 'image/png,image/jpeg', 6],
+                ['noc', '2. No Objection Certificate (NOC) *', 'Signed by Principal/AA (PDF)', noc, setNoc, '.pdf,image/*', 9],
+                ['recLetter', '3. Recommendation Letter *', 'Signed by Academic Guide (PDF)', recLetter, setRecLetter, '.pdf,image/*', 9],
+                ['marklist', '4. Last Semester Marklist *', 'Official result sheet', marklist, setMarklist, '.pdf,image/*', 9],
+                ['sop', '5. Statement of Purpose (SOP) *', 'Academic interests & goals (PDF)', sop, setSop, '.pdf,.doc,.docx', 9],
               ] as const
-            ).map(([label, hint, val, setter, accept, maxMb]) => (
-              <div key={label} className="rounded-2xl border border-slate-200 p-4">
+            ).map(([errKey, label, hint, val, setter, accept, maxMb]) => (
+              <div key={label} className={fieldErrorClass(Boolean(fieldErrors[errKey]), 'rounded-2xl border border-slate-200 p-4')}>
                 <p className="text-xs font-bold text-slate-900">{label}</p>
                 <p className="mt-1 text-[11px] text-slate-500">{hint}</p>
                 <label className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100">
@@ -753,7 +770,7 @@ export function ExchangeApplicationPage() {
                     type="file"
                     accept={accept}
                     className="hidden"
-                    onChange={(e) => pickFile(e.target.files?.[0] ?? null, setter, maxMb)}
+                    onChange={(e) => pickFile(e.target.files?.[0] ?? null, setter, maxMb, errKey)}
                   />
                 </label>
                 {val && (
@@ -761,12 +778,14 @@ export function ExchangeApplicationPage() {
                     ✓ {val.fileName}
                   </p>
                 )}
+                <FieldError message={fieldErrors[errKey]} />
               </div>
             ))}
             {(cfgRecord.config.customDocuments ?? []).map((docItem, idx) => {
               const val = customDocs[docItem.id] ?? null
+              const customErrKey = `customDoc_${docItem.id}`
               return (
-                <div key={docItem.id} className="rounded-2xl border border-slate-200 p-4">
+                <div key={docItem.id} className={fieldErrorClass(Boolean(fieldErrors[customErrKey]), 'rounded-2xl border border-slate-200 p-4')}>
                   <p className="text-xs font-bold text-slate-900">
                     {idx + 6}. {docItem.label} {docItem.required ? '*' : ''}
                   </p>
@@ -783,6 +802,7 @@ export function ExchangeApplicationPage() {
                           e.target.files?.[0] ?? null,
                           (meta) => setCustomDocs((p) => ({ ...p, [docItem.id]: meta })),
                           9,
+                          customErrKey,
                         )
                       }
                     />
@@ -792,6 +812,7 @@ export function ExchangeApplicationPage() {
                       ✓ {val.fileName}
                     </p>
                   )}
+                  <FieldError message={fieldErrors[customErrKey]} />
                 </div>
               )
             })}
@@ -926,20 +947,26 @@ export function ExchangeApplicationPage() {
           <h2 className="font-display text-lg font-bold text-slate-900">
             7. Applicant Declaration
           </h2>
-          <label className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-700">
-            <input
-              type="checkbox"
-              checked={agreed}
-              onChange={(e) => setAgreed(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-edu-600"
-            />
-            <span>
-              I hereby declare that the information provided in this application and the documents
-              uploaded are true and accurate to the best of my knowledge. I agree to comply with
-              the rules, academic requirements, deadlines and conditions of DHIU/OGEA and the host
-              university.
-            </span>
-          </label>
+          <div>
+            <label className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-700">
+              <input
+                type="checkbox"
+                checked={agreed}
+                onChange={(e) => {
+                  setAgreed(e.target.checked)
+                  clearFieldError('agreed')
+                }}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-edu-600"
+              />
+              <span>
+                I hereby declare that the information provided in this application and the documents
+                uploaded are true and accurate to the best of my knowledge. I agree to comply with
+                the rules, academic requirements, deadlines and conditions of DHIU/OGEA and the host
+                university.
+              </span>
+            </label>
+            <FieldError message={fieldErrors.agreed} />
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-xs font-semibold text-slate-700">
               Applicant&apos;s Full Name *
@@ -963,23 +990,27 @@ export function ExchangeApplicationPage() {
           </div>
         </section>
 
-        <PaymentUploadSection
-          sectionTitle="Application Fee Payment"
-          upiId={cfgRecord.config.upiId}
-          feeAmount={cfgRecord.config.feeAmount}
-          showUpload={cfgRecord.config.showPaymentUpload ?? true}
-          transactionRef={transactionRef}
-          onTransactionRefChange={setTransactionRef}
-          receipt={paymentReceipt}
-          onReceiptSelect={(file) => {
-            if (!file) return
-            if (file.size > 9 * 1024 * 1024) {
-              setError(`${file.name} exceeds 9 MB limit.`)
-              return
-            }
-            setPaymentReceipt({ fileName: file.name, fileSize: file.size, file })
-          }}
-        />
+        <div>
+          <PaymentUploadSection
+            sectionTitle="Application Fee Payment"
+            upiId={cfgRecord.config.upiId}
+            feeAmount={cfgRecord.config.feeAmount}
+            showUpload={cfgRecord.config.showPaymentUpload ?? true}
+            transactionRef={transactionRef}
+            onTransactionRefChange={setTransactionRef}
+            receipt={paymentReceipt}
+            onReceiptSelect={(file) => {
+              if (!file) return
+              clearFieldError('paymentReceipt')
+              if (file.size > 9 * 1024 * 1024) {
+                setFieldErrors((p) => ({ ...p, paymentReceipt: `${file.name} exceeds 9 MB limit.` }))
+                return
+              }
+              setPaymentReceipt({ fileName: file.name, fileSize: file.size, file })
+            }}
+          />
+          <FieldError message={fieldErrors.paymentReceipt} />
+        </div>
 
         <div className="pt-2">
           <button

@@ -15,6 +15,7 @@ import {
 } from '../data/programmeFormsData'
 import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
 import { CircularModalButton } from '../components/common/CircularModalButton'
+import { FieldError, fieldErrorClass } from '../components/common/FieldError'
 import { PaymentUploadSection, type PaymentReceiptFile } from '../components/common/PaymentUploadSection'
 
 interface UploadedMeta {
@@ -30,6 +31,16 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
   )
   const [loadingCfg, setLoadingCfg] = useState(true)
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1) // 6 = Review screen
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  function clearFieldError(key: string) {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
+  }
 
   // Section 1
   const [circularAgreed, setCircularAgreed] = useState(false)
@@ -112,15 +123,21 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
     file: File | null,
     setter: (v: UploadedMeta | null) => void,
     pdfOnly = false,
+    fieldKey?: string,
   ) {
     if (!file) return
     setError('')
+    if (fieldKey) clearFieldError(fieldKey)
     if (file.size > 9 * 1024 * 1024) {
-      setError(`${file.name} exceeds 9 MB limit.`)
+      const msg = `${file.name} exceeds 9 MB limit.`
+      if (fieldKey) setFieldErrors((p) => ({ ...p, [fieldKey]: msg }))
+      else setError(msg)
       return
     }
     if (pdfOnly && file.type !== 'application/pdf') {
-      setError(`${file.name} must be a PDF file.`)
+      const msg = `${file.name} must be a PDF file.`
+      if (fieldKey) setFieldErrors((p) => ({ ...p, [fieldKey]: msg }))
+      else setError(msg)
       return
     }
     setter({ fileName: file.name, fileSize: file.size, file })
@@ -128,77 +145,75 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
 
   function validateStep(targetStep: number): boolean {
     setError('')
+    const errors: Record<string, string> = {}
+
     if (step === 1 && targetStep > 1 && !circularAgreed) {
-      setError('Please acknowledge the IDSEP Circular before continuing.')
-      return false
+      errors.circularAgreed = 'Please acknowledge the IDSEP Circular before continuing.'
     }
     if (step === 2 && targetStep > 2) {
-      if (!fullName.trim() || !admissionNo.trim() || !examRegNo.trim() || !contactNo.trim() || !personalEmail.trim()) {
-        setError('All student detail fields in Section 2 are required.')
-        return false
-      }
+      if (!fullName.trim()) errors.fullName = 'Full name is required.'
+      if (!admissionNo.trim()) errors.admissionNo = 'Student admission number is required.'
+      if (!examRegNo.trim()) errors.examRegNo = 'Exam register number is required.'
+      if (!contactNo.trim()) errors.contactNo = 'Contact number is required.'
+      if (!personalEmail.trim()) errors.personalEmail = 'Personal email address is required.'
     }
     if (step === 3 && targetStep > 3) {
       const pct = Number(percentage)
-      if (!homeInstitution || !department || !achievements.trim() || Number.isNaN(pct) || pct < 0 || pct > 100) {
-        setError('Complete Home Institution, Department, valid Percentage (0–100), and Achievements.')
-        return false
+      if (!homeInstitution) errors.homeInstitution = 'Please select your home institution.'
+      if (!department) errors.department = 'Please select your department.'
+      if (!percentage.trim() || Number.isNaN(pct) || pct < 0 || pct > 100) {
+        errors.percentage = 'Enter a valid percentage between 0 and 100.'
+      }
+      if (!achievements.trim()) {
+        errors.achievements = 'Please list your academic / co-curricular achievements.'
       }
       if (cfgRecord.config.requirePrevYearMarklist && !prevYearMarklist) {
-        setError('Previous Year Mark List upload is required.')
-        return false
+        errors.prevYearMarklist = 'Previous Year Mark List upload is required.'
       }
       if (cfgRecord.config.requirePrevSemMarklist && !prevSemMarklist) {
-        setError('Previous Semester Mark List upload is required.')
-        return false
+        errors.prevSemMarklist = 'Previous Semester Mark List upload is required.'
       }
     }
     if (step === 4 && targetStep > 4) {
-      if (!pref1 || !pref2 || !pref3 || !preferredDept || !allocationFlexibility) {
-        setError('Select 3 unique Host Institution preferences, Preferred Department, and Allocation Flexibility.')
-        return false
+      if (!pref1) errors.pref1 = 'Select your 1st host institution preference.'
+      if (!pref2) errors.pref2 = 'Select your 2nd host institution preference.'
+      else if (pref2 === pref1) errors.pref2 = '2nd preference must be different from 1st.'
+      if (!pref3) errors.pref3 = 'Select your 3rd host institution preference.'
+      else if (pref3 === pref1 || pref3 === pref2) {
+        errors.pref3 = '3rd preference must be different from 1st and 2nd.'
       }
-      if (new Set([pref1, pref2, pref3]).size < 3) {
-        setError('1st, 2nd, and 3rd Host Institution preferences must all be different.')
-        return false
-      }
+      if (!preferredDept) errors.preferredDept = 'Select your preferred department.'
       if (motivationMode === 'text' && (motivationWords < 50 || motivationWords > 100)) {
-        setError('Typed academic motivation must be between 50 and 100 words.')
-        return false
+        errors.motivation = 'Typed academic motivation must be between 50 and 100 words.'
       }
       if (motivationMode === 'pdf' && !motivationPdf) {
-        setError('Please upload your Academic Motivation PDF.')
-        return false
+        errors.motivation = 'Please upload your Academic Motivation PDF.'
       }
+      if (!allocationFlexibility) errors.allocationFlexibility = 'Please select Yes or No.'
     }
     if (step === 5 && targetStep > 5) {
       if (cfgRecord.config.requireNoc && !nocFile) {
-        setError('No Objection Certificate (NOC) PDF upload is required.')
-        return false
+        errors.nocFile = 'No Objection Certificate (NOC) PDF upload is required.'
       }
       if (cfgRecord.config.requireLastSemMarklist && !lastSemMarklist) {
-        setError('Last Semester Marklist upload is required.')
-        return false
+        errors.lastSemMarklist = 'Last Semester Marklist upload is required.'
       }
-      const missingCustom = (cfgRecord.config.customDocuments ?? []).find(
-        (d) => d.required && !customDocs[d.id],
-      )
-      if (missingCustom) {
-        setError(`Please upload required document: ${missingCustom.label}.`)
-        return false
+      for (const d of cfgRecord.config.customDocuments ?? []) {
+        if (d.required && !customDocs[d.id]) {
+          errors[`customDoc_${d.id}`] = `Please upload ${d.label}.`
+        }
       }
       const hasPayment = Boolean(cfgRecord.config.upiId?.trim() || cfgRecord.config.feeAmount?.trim())
       const requireReceipt = hasPayment && (cfgRecord.config.showPaymentUpload ?? true)
       if (requireReceipt && !paymentReceipt) {
-        setError('Please upload your payment receipt / screenshot.')
-        return false
+        errors.paymentReceipt = 'Please upload your payment receipt / screenshot.'
       }
-      if (!sopFile || !selfDeclared) {
-        setError('Statement of Purpose (SOP) PDF and Self-Declaration are required.')
-        return false
-      }
+      if (!sopFile) errors.sopFile = 'Statement of Purpose (SOP) PDF is required.'
+      if (!selfDeclared) errors.selfDeclared = 'Please confirm the self-declaration.'
     }
-    return true
+
+    setFieldErrors(errors)
+    return Object.keys(errors).length === 0
   }
 
   function goToStep(next: 1 | 2 | 3 | 4 | 5 | 6) {
@@ -533,18 +548,24 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
             }
           />
 
-          <label className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-700">
-            <input
-              type="checkbox"
-              checked={circularAgreed}
-              onChange={(e) => setCircularAgreed(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-edu-600"
-            />
-            <span>
-              I have read and understood the IDSEP Circular and agree to abide by all the rules,
-              regulations, and conditions of the programme. *
-            </span>
-          </label>
+          <div>
+            <label className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-700">
+              <input
+                type="checkbox"
+                checked={circularAgreed}
+                onChange={(e) => {
+                  setCircularAgreed(e.target.checked)
+                  clearFieldError('circularAgreed')
+                }}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-edu-600"
+              />
+              <span>
+                I have read and understood the IDSEP Circular and agree to abide by all the rules,
+                regulations, and conditions of the programme. *
+              </span>
+            </label>
+            <FieldError message={fieldErrors.circularAgreed} />
+          </div>
         </section>
       )}
 
@@ -560,27 +581,39 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
               <input
                 required
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+                onChange={(e) => {
+                  setFullName(e.target.value)
+                  clearFieldError('fullName')
+                }}
+                className={fieldErrorClass(Boolean(fieldErrors.fullName), 'mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal')}
               />
+              <FieldError message={fieldErrors.fullName} />
             </label>
             <label className="block text-xs font-semibold text-slate-700">
               Student Admission Number *
               <input
                 required
                 value={admissionNo}
-                onChange={(e) => setAdmissionNo(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+                onChange={(e) => {
+                  setAdmissionNo(e.target.value)
+                  clearFieldError('admissionNo')
+                }}
+                className={fieldErrorClass(Boolean(fieldErrors.admissionNo), 'mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal')}
               />
+              <FieldError message={fieldErrors.admissionNo} />
             </label>
             <label className="block text-xs font-semibold text-slate-700">
               Exam Register Number *
               <input
                 required
                 value={examRegNo}
-                onChange={(e) => setExamRegNo(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+                onChange={(e) => {
+                  setExamRegNo(e.target.value)
+                  clearFieldError('examRegNo')
+                }}
+                className={fieldErrorClass(Boolean(fieldErrors.examRegNo), 'mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal')}
               />
+              <FieldError message={fieldErrors.examRegNo} />
             </label>
             <label className="block text-xs font-semibold text-slate-700">
               Contact Number *
@@ -588,9 +621,13 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                 required
                 type="tel"
                 value={contactNo}
-                onChange={(e) => setContactNo(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+                onChange={(e) => {
+                  setContactNo(e.target.value)
+                  clearFieldError('contactNo')
+                }}
+                className={fieldErrorClass(Boolean(fieldErrors.contactNo), 'mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal')}
               />
+              <FieldError message={fieldErrors.contactNo} />
             </label>
             <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">
               Personal Email Address *
@@ -598,9 +635,13 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                 required
                 type="email"
                 value={personalEmail}
-                onChange={(e) => setPersonalEmail(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+                onChange={(e) => {
+                  setPersonalEmail(e.target.value)
+                  clearFieldError('personalEmail')
+                }}
+                className={fieldErrorClass(Boolean(fieldErrors.personalEmail), 'mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal')}
               />
+              <FieldError message={fieldErrors.personalEmail} />
             </label>
           </div>
         </section>
@@ -620,6 +661,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                 onChange={(e) => {
                   const nextInst = e.target.value
                   setHomeInstitution(nextInst)
+                  clearFieldError('homeInstitution')
                   const nextMapped = cfgRecord.config.campusDepartments?.[nextInst]
                   const nextDepts =
                     nextMapped && nextMapped.length > 0 ? nextMapped : availableDepartments
@@ -627,7 +669,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                     setDepartment('')
                   }
                 }}
-                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
+                className={fieldErrorClass(Boolean(fieldErrors.homeInstitution), 'mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal')}
               >
                 <option value="">Select Home Institution</option>
                 {availableInstitutions.map((inst) => (
@@ -636,13 +678,17 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                   </option>
                 ))}
               </select>
+              <FieldError message={fieldErrors.homeInstitution} />
             </label>
             <label className="block text-xs font-semibold text-slate-700">
               Department *
               <select
                 value={department}
-                onChange={(e) => setDepartment(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
+                onChange={(e) => {
+                  setDepartment(e.target.value)
+                  clearFieldError('department')
+                }}
+                className={fieldErrorClass(Boolean(fieldErrors.department), 'mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal')}
               >
                 <option value="">Select Department</option>
                 {homeCampusDepartments.map((d) => (
@@ -651,6 +697,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                   </option>
                 ))}
               </select>
+              <FieldError message={fieldErrors.department} />
             </label>
             <label className="block text-xs font-semibold text-slate-700">
               Current Semester *
@@ -674,14 +721,18 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                 min={0}
                 max={100}
                 value={percentage}
-                onChange={(e) => setPercentage(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
+                onChange={(e) => {
+                  setPercentage(e.target.value)
+                  clearFieldError('percentage')
+                }}
+                className={fieldErrorClass(Boolean(fieldErrors.percentage), 'mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal')}
               />
+              <FieldError message={fieldErrors.percentage} />
             </label>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="rounded-2xl border border-slate-200 p-4">
+            <div className={fieldErrorClass(Boolean(fieldErrors.prevYearMarklist), 'rounded-2xl border border-slate-200 p-4')}>
               <p className="text-xs font-bold text-slate-900">
                 Upload Your Previous Year Mark List {cfgRecord.config.requirePrevYearMarklist ? '*' : ''}
               </p>
@@ -692,7 +743,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                   type="file"
                   accept=".pdf,image/png,image/jpeg"
                   className="hidden"
-                  onChange={(e) => pickFile(e.target.files?.[0] ?? null, setPrevYearMarklist)}
+                  onChange={(e) => pickFile(e.target.files?.[0] ?? null, setPrevYearMarklist, false, 'prevYearMarklist')}
                 />
               </label>
               {prevYearMarklist && (
@@ -700,8 +751,9 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                   ✓ {prevYearMarklist.fileName}
                 </p>
               )}
+              <FieldError message={fieldErrors.prevYearMarklist} />
             </div>
-            <div className="rounded-2xl border border-slate-200 p-4">
+            <div className={fieldErrorClass(Boolean(fieldErrors.prevSemMarklist), 'rounded-2xl border border-slate-200 p-4')}>
               <p className="text-xs font-bold text-slate-900">
                 Upload Your Previous Semester Mark List {cfgRecord.config.requirePrevSemMarklist ? '*' : ''}
               </p>
@@ -712,7 +764,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                   type="file"
                   accept=".pdf,image/png,image/jpeg"
                   className="hidden"
-                  onChange={(e) => pickFile(e.target.files?.[0] ?? null, setPrevSemMarklist)}
+                  onChange={(e) => pickFile(e.target.files?.[0] ?? null, setPrevSemMarklist, false, 'prevSemMarklist')}
                 />
               </label>
               {prevSemMarklist && (
@@ -720,6 +772,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                   ✓ {prevSemMarklist.fileName}
                 </p>
               )}
+              <FieldError message={fieldErrors.prevSemMarklist} />
             </div>
           </div>
 
@@ -728,9 +781,13 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
             <textarea
               rows={3}
               value={achievements}
-              onChange={(e) => setAchievements(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-slate-200 p-3 text-sm font-normal"
+              onChange={(e) => {
+                setAchievements(e.target.value)
+                clearFieldError('achievements')
+              }}
+              className={fieldErrorClass(Boolean(fieldErrors.achievements), 'mt-1.5 w-full rounded-xl border border-slate-200 p-3 text-sm font-normal')}
             />
+            <FieldError message={fieldErrors.achievements} />
           </label>
         </section>
       )}
@@ -744,17 +801,20 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
           <div className="grid gap-4 sm:grid-cols-2">
             {(
               [
-                ['Preferred Host Institution – 1st Preference *', pref1, setPref1, [pref2, pref3]],
-                ['Preferred Host Institution – 2nd Preference *', pref2, setPref2, [pref1, pref3]],
-                ['Preferred Host Institution – 3rd Preference *', pref3, setPref3, [pref1, pref2]],
+                ['Preferred Host Institution – 1st Preference *', 'pref1', pref1, setPref1, [pref2, pref3]],
+                ['Preferred Host Institution – 2nd Preference *', 'pref2', pref2, setPref2, [pref1, pref3]],
+                ['Preferred Host Institution – 3rd Preference *', 'pref3', pref3, setPref3, [pref1, pref2]],
               ] as const
-            ).map(([label, val, setter, others]) => (
+            ).map(([label, errKey, val, setter, others]) => (
               <label key={label} className="block text-xs font-semibold text-slate-700">
                 {label}
                 <select
                   value={val}
-                  onChange={(e) => setter(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
+                  onChange={(e) => {
+                    setter(e.target.value)
+                    clearFieldError(errKey)
+                  }}
+                  className={fieldErrorClass(Boolean(fieldErrors[errKey]), 'mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal')}
                 >
                   <option value="">Select Institution</option>
                   {availableInstitutions.map((inst) => (
@@ -763,6 +823,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                     </option>
                   ))}
                 </select>
+                <FieldError message={fieldErrors[errKey]} />
               </label>
             ))}
 
@@ -770,8 +831,11 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
               Preferred Department for Exchange Programme *
               <select
                 value={preferredDept}
-                onChange={(e) => setPreferredDept(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
+                onChange={(e) => {
+                  setPreferredDept(e.target.value)
+                  clearFieldError('preferredDept')
+                }}
+                className={fieldErrorClass(Boolean(fieldErrors.preferredDept), 'mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal')}
               >
                 <option value="">Select Department</option>
                 {availableDepartments.map((d) => (
@@ -780,10 +844,11 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                   </option>
                 ))}
               </select>
+              <FieldError message={fieldErrors.preferredDept} />
             </label>
           </div>
 
-          <div className="space-y-2 rounded-2xl bg-slate-50 p-4">
+          <div className={fieldErrorClass(Boolean(fieldErrors.motivation), 'space-y-2 rounded-2xl border border-transparent bg-slate-50 p-4')}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-800">
                 Academic Motivation (50–100 words) *
@@ -791,7 +856,10 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => setMotivationMode('text')}
+                  onClick={() => {
+                    setMotivationMode('text')
+                    clearFieldError('motivation')
+                  }}
                   className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
                     motivationMode === 'text' ? 'bg-edu-600 text-white' : 'bg-white text-slate-600'
                   }`}
@@ -800,7 +868,10 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                 </button>
                 <button
                   type="button"
-                  onClick={() => setMotivationMode('pdf')}
+                  onClick={() => {
+                    setMotivationMode('pdf')
+                    clearFieldError('motivation')
+                  }}
                   className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
                     motivationMode === 'pdf' ? 'bg-edu-600 text-white' : 'bg-white text-slate-600'
                   }`}
@@ -814,7 +885,10 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                 <textarea
                   rows={3}
                   value={motivationText}
-                  onChange={(e) => setMotivationText(e.target.value)}
+                  onChange={(e) => {
+                    setMotivationText(e.target.value)
+                    clearFieldError('motivation')
+                  }}
                   placeholder="Briefly state your academic motivation for participating in IDSEP (50–100 words)..."
                   className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm"
                 />
@@ -837,7 +911,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                     type="file"
                     accept="application/pdf"
                     className="hidden"
-                    onChange={(e) => pickFile(e.target.files?.[0] ?? null, setMotivationPdf, true)}
+                    onChange={(e) => pickFile(e.target.files?.[0] ?? null, setMotivationPdf, true, 'motivation')}
                   />
                 </label>
                 {motivationPdf && (
@@ -847,6 +921,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                 )}
               </div>
             )}
+            <FieldError message={fieldErrors.motivation} />
           </div>
 
           <label className="block text-xs font-semibold text-slate-700">
@@ -854,13 +929,17 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
             the one you applied to, if required by OGEA? *
             <select
               value={allocationFlexibility}
-              onChange={(e) => setAllocationFlexibility(e.target.value as 'Yes' | 'No')}
-              className="mt-1.5 max-w-xs w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
+              onChange={(e) => {
+                setAllocationFlexibility(e.target.value as 'Yes' | 'No')
+                clearFieldError('allocationFlexibility')
+              }}
+              className={fieldErrorClass(Boolean(fieldErrors.allocationFlexibility), 'mt-1.5 max-w-xs w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal')}
             >
               <option value="">Select Yes / No</option>
               <option value="Yes">Yes</option>
               <option value="No">No</option>
             </select>
+            <FieldError message={fieldErrors.allocationFlexibility} />
           </label>
         </section>
       )}
@@ -872,7 +951,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
             Section 5 – NOC and Self-Declaration
           </h2>
           <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-slate-200 p-4">
+            <div className={fieldErrorClass(Boolean(fieldErrors.nocFile), 'rounded-2xl border border-slate-200 p-4')}>
               <p className="text-xs font-bold text-slate-900">
                 No Objection Certificate (PDF) {cfgRecord.config.requireNoc ? '*' : ''}
               </p>
@@ -883,12 +962,13 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                   type="file"
                   accept="application/pdf"
                   className="hidden"
-                  onChange={(e) => pickFile(e.target.files?.[0] ?? null, setNocFile, true)}
+                  onChange={(e) => pickFile(e.target.files?.[0] ?? null, setNocFile, true, 'nocFile')}
                 />
               </label>
               {nocFile && <p className="mt-1.5 truncate text-[11px] text-emerald-700">✓ {nocFile.fileName}</p>}
+              <FieldError message={fieldErrors.nocFile} />
             </div>
-            <div className="rounded-2xl border border-slate-200 p-4">
+            <div className={fieldErrorClass(Boolean(fieldErrors.lastSemMarklist), 'rounded-2xl border border-slate-200 p-4')}>
               <p className="text-xs font-bold text-slate-900">
                 Last Semester Marklist {cfgRecord.config.requireLastSemMarklist ? '*' : ''}
               </p>
@@ -899,12 +979,13 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                   type="file"
                   accept=".pdf,image/png,image/jpeg"
                   className="hidden"
-                  onChange={(e) => pickFile(e.target.files?.[0] ?? null, setLastSemMarklist)}
+                  onChange={(e) => pickFile(e.target.files?.[0] ?? null, setLastSemMarklist, false, 'lastSemMarklist')}
                 />
               </label>
               {lastSemMarklist && <p className="mt-1.5 truncate text-[11px] text-emerald-700">✓ {lastSemMarklist.fileName}</p>}
+              <FieldError message={fieldErrors.lastSemMarklist} />
             </div>
-            <div className="rounded-2xl border border-slate-200 p-4">
+            <div className={fieldErrorClass(Boolean(fieldErrors.sopFile), 'rounded-2xl border border-slate-200 p-4')}>
               <p className="text-xs font-bold text-slate-900">Statement of Purpose (PDF) *</p>
               <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700">
                 <Upload className="h-3.5 w-3.5" />
@@ -913,15 +994,17 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                   type="file"
                   accept="application/pdf"
                   className="hidden"
-                  onChange={(e) => pickFile(e.target.files?.[0] ?? null, setSopFile, true)}
+                  onChange={(e) => pickFile(e.target.files?.[0] ?? null, setSopFile, true, 'sopFile')}
                 />
               </label>
               {sopFile && <p className="mt-1.5 truncate text-[11px] text-emerald-700">✓ {sopFile.fileName}</p>}
+              <FieldError message={fieldErrors.sopFile} />
             </div>
             {(cfgRecord.config.customDocuments ?? []).map((docItem) => {
               const val = customDocs[docItem.id] ?? null
+              const customErrKey = `customDoc_${docItem.id}`
               return (
-                <div key={docItem.id} className="rounded-2xl border border-slate-200 p-4">
+                <div key={docItem.id} className={fieldErrorClass(Boolean(fieldErrors[customErrKey]), 'rounded-2xl border border-slate-200 p-4')}>
                   <p className="text-xs font-bold text-slate-900">
                     {docItem.label} {docItem.required ? '*' : ''}
                   </p>
@@ -937,6 +1020,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                           e.target.files?.[0] ?? null,
                           (meta) => setCustomDocs((p) => ({ ...p, [docItem.id]: meta })),
                           Boolean(docItem.pdfOnly),
+                          customErrKey,
                         )
                       }
                     />
@@ -946,37 +1030,47 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                       ✓ {val.fileName}
                     </p>
                   )}
+                  <FieldError message={fieldErrors[customErrKey]} />
                 </div>
               )
             })}
           </div>
 
-          <label className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-700">
-            <input
-              type="checkbox"
-              checked={selfDeclared}
-              onChange={(e) => setSelfDeclared(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-edu-600"
-            />
-            <span>
-              I confirm that the information provided in this application is true and correct. I
-              have read and understood the IDSEP Circular and agree to abide by all the rules,
-              regulations, and conditions of the programme. *
-            </span>
-          </label>
+          <div>
+            <label className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-700">
+              <input
+                type="checkbox"
+                checked={selfDeclared}
+                onChange={(e) => {
+                  setSelfDeclared(e.target.checked)
+                  clearFieldError('selfDeclared')
+                }}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-edu-600"
+              />
+              <span>
+                I confirm that the information provided in this application is true and correct. I
+                have read and understood the IDSEP Circular and agree to abide by all the rules,
+                regulations, and conditions of the programme. *
+              </span>
+            </label>
+            <FieldError message={fieldErrors.selfDeclared} />
+          </div>
 
-          <PaymentUploadSection
-            sectionTitle="Application Fee Payment"
-            upiId={cfgRecord.config.upiId}
-            feeAmount={cfgRecord.config.feeAmount}
-            showUpload={cfgRecord.config.showPaymentUpload ?? true}
-            transactionRef={transactionRef}
-            onTransactionRefChange={setTransactionRef}
-            receipt={paymentReceipt}
-            onReceiptSelect={(file) =>
-              pickFile(file, (meta) => setPaymentReceipt(meta), false)
-            }
-          />
+          <div>
+            <PaymentUploadSection
+              sectionTitle="Application Fee Payment"
+              upiId={cfgRecord.config.upiId}
+              feeAmount={cfgRecord.config.feeAmount}
+              showUpload={cfgRecord.config.showPaymentUpload ?? true}
+              transactionRef={transactionRef}
+              onTransactionRefChange={setTransactionRef}
+              receipt={paymentReceipt}
+              onReceiptSelect={(file) =>
+                pickFile(file, (meta) => setPaymentReceipt(meta), false, 'paymentReceipt')
+              }
+            />
+            <FieldError message={fieldErrors.paymentReceipt} />
+          </div>
         </section>
       )}
 
