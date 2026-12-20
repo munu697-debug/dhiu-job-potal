@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, FileText } from 'lucide-react'
+import { Download, Eye, FileDown, FileText } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import { openSignedDocument } from '../services/documents/documentService'
 import { ExportButtons } from '../components/common/ExportButtons'
+import { ProgrammeApplicationModal, type ProgrammeModalData } from '../components/common/ProgrammeApplicationModal'
+import { buildProgrammeSections, getProgrammeDisplayTitle } from '../lib/utils/programmeApplicationSections'
+import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
 import type { ExportSection } from '../lib/utils/exportDetails'
 import { unifiedCvToExportSections } from '../lib/utils/unifiedCvExport'
 import { getUnifiedCvStorageKey } from '../lib/utils/unifiedCvPdf'
@@ -60,20 +63,33 @@ interface ProgrammeAdminRow {
 
 function ProgrammeDocuments({ formData }: { formData: unknown }) {
   const [error, setError] = useState('')
-  const files: { id: string; name: string }[] = []
-  let oldFiles = 0
-  function collect(value: unknown) {
-    if (!value || typeof value !== 'object') return
-    if (Array.isArray(value)) { value.forEach(collect); return }
-    const record = value as Record<string, unknown>
-    if (typeof record.fileName === 'string') {
-      if (typeof record.documentId === 'string') files.push({ id: record.documentId, name: record.fileName })
-      else oldFiles++
-      return
+  const { files, oldFiles } = useMemo(() => {
+    const collected: { id: string; name: string }[] = []
+    const seenIds = new Set<string>()
+    let legacyCount = 0
+    function collect(value: unknown) {
+      if (!value || typeof value !== 'object') return
+      if (Array.isArray(value)) {
+        value.forEach(collect)
+        return
+      }
+      const record = value as Record<string, unknown>
+      if (typeof record.fileName === 'string') {
+        if (typeof record.documentId === 'string') {
+          if (!seenIds.has(record.documentId)) {
+            seenIds.add(record.documentId)
+            collected.push({ id: record.documentId, name: record.fileName })
+          }
+        } else {
+          legacyCount++
+        }
+        return
+      }
+      Object.values(record).forEach(collect)
     }
-    Object.values(record).forEach(collect)
-  }
-  collect(formData)
+    collect(formData)
+    return { files: collected, oldFiles: legacyCount }
+  }, [formData])
   return <div className="w-full space-y-2 border-t border-slate-100 pt-3">
     <p className="text-xs font-semibold text-slate-700">Application documents</p>
     {files.map((file) => <button key={file.id} type="button" className="mr-2 rounded-full border border-slate-200 px-3 py-1 text-xs text-edu-700" onClick={() => {
@@ -88,24 +104,30 @@ function ProgrammeDocuments({ formData }: { formData: unknown }) {
 
 const PROGRAMME_ADMIN_STATUSES = [
   'submitted',
+  'pending',
   'under_review',
+  'waitlisted',
+  'approved',
+  'rejected',
   'clarification_required',
   'documents_verified',
   'eligible_for_allocation',
   'allocated',
   'shortlisted',
   'selected',
-  'waitlisted',
   'not_selected',
 ] as const
 
 const TRAINING_STATUSES = [
   'submitted',
+  'pending',
   'under_review',
+  'waitlisted',
+  'approved',
+  'rejected',
   'clarification_required',
   'shortlisted',
   'selected',
-  'waitlisted',
   'not_selected',
 ] as const
 
@@ -153,73 +175,106 @@ function adminAppToSections(row: AdminAppRow): ExportSection[] {
 }
 
 export function AdminApplicationsPage() {
-  const [tab, setTab] = useState<'opportunities' | 'exchange_idsp' | 'training'>('opportunities')
+  const [tab, setTab] = useState<'opportunities' | 'exchange' | 'idsp' | 'training'>('opportunities')
   const [items, setItems] = useState<AdminAppRow[]>([])
   const [progItems, setProgItems] = useState<ProgrammeAdminRow[]>([])
-  const [progLoaded, setProgLoaded] = useState(false)
   const [trainingItems, setTrainingItems] = useState<TrainingAppRow[]>([])
-  const [trainingLoaded, setTrainingLoaded] = useState(false)
   const [filter, setFilter] = useState<string>('all')
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [interviewDates, setInterviewDates] = useState<Record<string, string>>({})
   const [busyId, setBusyId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [progLoading, setProgLoading] = useState(true)
+  const [trainingLoading, setTrainingLoading] = useState(true)
   const [error, setError] = useState('')
   const [actionMessage, setActionMessage] = useState('')
+  const [previewModal, setPreviewModal] = useState<ProgrammeModalData | null>(null)
 
-  const reloadApps = useCallback(async () => {
+  const loadAll = useCallback(async () => {
     if (!supabase) return
+    const client = supabase
     setLoading(true)
-    const { data, error: fetchError } = await supabase
+    setProgLoading(true)
+    setTrainingLoading(true)
+
+    const appsPromise = client
       .from('applications')
       .select(
         'id,applicant_id,status,submitted_at,opportunities(title,opportunity_type,institutions(name)),profiles!applications_applicant_id_fkey(full_name,email),application_documents(document_id,documents(id,original_filename,document_type))',
       )
       .order('submitted_at', { ascending: false })
       .limit(100)
-    if (fetchError) {
-      setError(fetchError.message)
-    } else {
-      const rows = (data ?? []) as unknown as AdminAppRow[]
-      const applicantIds = Array.from(new Set(rows.map((r) => r.applicant_id).filter(Boolean)))
-      if (applicantIds.length > 0) {
-        const { data: hudawiDocs } = await supabase
-          .from('hudawi_profiles')
-          .select('user_id,dhiu_id,graduation_year,verification_status,unified_cv')
-          .in('user_id', applicantIds)
-        const cvMap = new Map(
-          (hudawiDocs ?? []).map((h) => [
-            h.user_id as string,
-            {
-              cv: h.unified_cv as UnifiedCvProfile | null,
-              meta: {
-                dhiuId: (h.dhiu_id as string | null) ?? null,
-                graduationYear: h.graduation_year ? String(h.graduation_year) : null,
-                verified: h.verification_status === 'verified',
-              },
-            },
-          ]),
-        )
-        setItems(
-          rows.map((r) => {
-            const entry = cvMap.get(r.applicant_id)
-            return {
-              ...r,
-              portfolio: entry?.cv ?? null,
-              hudawiMeta: entry?.meta,
-            }
-          }),
-        )
-      } else {
-        setItems(rows)
-      }
-    }
-    setLoading(false)
+      .then(async ({ data, error: fetchError }) => {
+        if (fetchError) {
+          setError(fetchError.message)
+        } else {
+          const rows = (data ?? []) as unknown as AdminAppRow[]
+          const applicantIds = Array.from(new Set(rows.map((r) => r.applicant_id).filter(Boolean)))
+          if (applicantIds.length > 0) {
+            const { data: hudawiDocs } = await client
+              .from('hudawi_profiles')
+              .select('user_id,dhiu_id,graduation_year,verification_status,unified_cv')
+              .in('user_id', applicantIds)
+            const cvMap = new Map(
+              (hudawiDocs ?? []).map((h) => [
+                h.user_id as string,
+                {
+                  cv: h.unified_cv as UnifiedCvProfile | null,
+                  meta: {
+                    dhiuId: (h.dhiu_id as string | null) ?? null,
+                    graduationYear: h.graduation_year ? String(h.graduation_year) : null,
+                    verified: h.verification_status === 'verified',
+                  },
+                },
+              ]),
+            )
+            setItems(
+              rows.map((r) => {
+                const entry = cvMap.get(r.applicant_id)
+                return {
+                  ...r,
+                  portfolio: entry?.cv ?? null,
+                  hudawiMeta: entry?.meta,
+                }
+              }),
+            )
+          } else {
+            setItems(rows)
+          }
+        }
+        setLoading(false)
+      })
+
+    const progPromise = client
+      .from('programme_applications')
+      .select(
+        'id,programme_type,reference_number,applicant_name,applicant_email,intake_label,status,allocated_institution,allocated_department,internal_notes,created_at,form_data',
+      )
+      .order('created_at', { ascending: false })
+      .limit(100)
+      .then(({ data }) => {
+        if (data) setProgItems(data as ProgrammeAdminRow[])
+        setProgLoading(false)
+      })
+
+    const trainingPromise = client
+      .from('training_programme_applications')
+      .select(
+        'id,reference_number,intake_year,dhiu_programme,applicant_name,applicant_email,status,internal_notes,created_at,form_data',
+      )
+      .order('created_at', { ascending: false })
+      .limit(100)
+      .then(({ data }) => {
+        if (data) setTrainingItems(data as TrainingAppRow[])
+        setTrainingLoading(false)
+      })
+
+    await Promise.all([appsPromise, progPromise, trainingPromise])
   }, [])
 
   useEffect(() => {
-    void Promise.resolve().then(reloadApps)
-  }, [reloadApps])
+    void Promise.resolve().then(loadAll)
+  }, [loadAll])
 
   async function updateAppStatus(
     id: string,
@@ -252,31 +307,11 @@ export function AdminApplicationsPage() {
       setError(rpcError.message)
     } else {
       setActionMessage(`Application updated to ${newStatus.replace('_', ' ')}.`)
+      setItems((prev) => prev.map((r) => (r.id === id ? { ...r, status: newStatus } : r)))
       void supabase.functions.invoke('send-notifications').catch(() => {})
-      await reloadApps()
     }
     setBusyId(null)
   }
-
-  useEffect(() => {
-    if (!supabase || tab !== 'exchange_idsp' || progLoaded) return
-    let active = true
-    void supabase
-      .from('programme_applications')
-      .select(
-        'id,programme_type,reference_number,applicant_name,applicant_email,intake_label,status,allocated_institution,allocated_department,internal_notes,created_at,form_data',
-      )
-      .order('created_at', { ascending: false })
-      .limit(100)
-      .then(({ data }) => {
-        if (!active) return
-        if (data) setProgItems(data as ProgrammeAdminRow[])
-        setProgLoaded(true)
-      })
-    return () => {
-      active = false
-    }
-  }, [tab, progLoaded])
 
   async function updateProgField(id: string, patch: Partial<ProgrammeAdminRow>) {
     if (!supabase) return
@@ -289,37 +324,31 @@ export function AdminApplicationsPage() {
     }
   }
 
-  useEffect(() => {
-    if (!supabase || tab !== 'training' || trainingLoaded) return
-    let active = true
-    void supabase
-      .from('training_programme_applications')
-      .select('id,reference_number,intake_year,dhiu_programme,applicant_name,applicant_email,status,internal_notes,created_at,form_data')
-      .order('created_at', { ascending: false })
-      .limit(100)
-      .then(({ data }) => {
-        if (!active) return
-        if (data) setTrainingItems(data as TrainingAppRow[])
-        setTrainingLoaded(true)
-      })
-    return () => {
-      active = false
-    }
-  }, [tab, trainingLoaded])
-
-  async function updateTrainingStatus(id: string, status: string) {
+  async function updateTrainingField(id: string, patch: Partial<TrainingAppRow>) {
     if (!supabase) return
     const { error: upErr } = await supabase
       .from('training_programme_applications')
-      .update({ status })
+      .update(patch)
       .eq('id', id)
     if (!upErr) {
-      setTrainingItems((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)))
+      setTrainingItems((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
     }
   }
 
-  const visible =
-    filter === 'all' ? items : items.filter((i) => i.status === filter)
+  const exchangeItems = useMemo(
+    () => progItems.filter((r) => r.programme_type === 'exchange'),
+    [progItems],
+  )
+  const idspItems = useMemo(
+    () => progItems.filter((r) => r.programme_type === 'idsp'),
+    [progItems],
+  )
+  const activeProgItems = tab === 'exchange' ? exchangeItems : idspItems
+
+  const visible = useMemo(
+    () => (filter === 'all' ? items : items.filter((i) => i.status === filter)),
+    [filter, items],
+  )
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -360,14 +389,25 @@ export function AdminApplicationsPage() {
         </button>
         <button
           type="button"
-          onClick={() => setTab('exchange_idsp')}
+          onClick={() => setTab('exchange')}
           className={`rounded-full px-4 py-2 text-xs font-semibold ${
-            tab === 'exchange_idsp'
+            tab === 'exchange'
               ? 'bg-edu-600 text-white'
               : 'bg-white text-slate-600 hover:bg-slate-100'
           }`}
         >
-          Exchange &amp; IDSEP ({progItems.length})
+          Exchange ({exchangeItems.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('idsp')}
+          className={`rounded-full px-4 py-2 text-xs font-semibold ${
+            tab === 'idsp'
+              ? 'bg-edu-600 text-white'
+              : 'bg-white text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          IDSEP ({idspItems.length})
         </button>
         <button
           type="button"
@@ -382,14 +422,18 @@ export function AdminApplicationsPage() {
         </button>
       </div>
 
-      {tab === 'exchange_idsp' ? (
-        progItems.length === 0 ? (
+      {tab === 'exchange' || tab === 'idsp' ? (
+        progLoading ? (
+          <div className="rounded-3xl border border-slate-100 bg-white p-8 text-sm text-slate-500">
+            Loading {tab === 'exchange' ? 'Exchange' : 'IDSEP'} applications…
+          </div>
+        ) : activeProgItems.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-            No Exchange or IDSEP applications submitted yet.
+            No {tab === 'exchange' ? 'Exchange' : 'IDSEP'} applications submitted yet.
           </div>
         ) : (
           <div className="space-y-3">
-            {progItems.map((row) => (
+            {activeProgItems.map((row) => (
               <div
                 key={row.id}
                 className="space-y-3 rounded-2xl border border-slate-100 bg-white p-5 shadow-xs"
@@ -407,17 +451,61 @@ export function AdminApplicationsPage() {
                       {new Date(row.created_at).toLocaleDateString()}
                     </p>
                   </div>
-                  <select
-                    value={row.status}
-                    onChange={(e) => void updateProgField(row.id, { status: e.target.value })}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold capitalize text-slate-700"
-                  >
-                    {PROGRAMME_ADMIN_STATUSES.map((st) => (
-                      <option key={st} value={st}>
-                        {st.replaceAll('_', ' ')}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewModal({
+                          programmeType: row.programme_type,
+                          referenceNumber: row.reference_number,
+                          applicantName: row.applicant_name,
+                          applicantEmail: row.applicant_email,
+                          intakeLabel: row.intake_label,
+                          status: row.status,
+                          allocatedInstitution: row.allocated_institution,
+                          allocatedDepartment: row.allocated_department,
+                          internalNotes: row.internal_notes,
+                          createdAt: row.created_at,
+                          formData: row.form_data,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Eye className="h-3.5 w-3.5 text-edu-600" />
+                      View Full Form
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadProgrammeFormPdf(
+                          `${row.programme_type}-${row.reference_number}`,
+                          getProgrammeDisplayTitle(row.programme_type),
+                          row.reference_number,
+                          buildProgrammeSections(row.programme_type, row.form_data, {
+                            status: row.status,
+                            allocatedInstitution: row.allocated_institution,
+                            allocatedDepartment: row.allocated_department,
+                            internalNotes: row.internal_notes,
+                          }),
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-full border border-edu-200 bg-edu-50 px-3 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+                    >
+                      <FileDown className="h-3.5 w-3.5" />
+                      Download PDF
+                    </button>
+                    <select
+                      value={row.status}
+                      onChange={(e) => void updateProgField(row.id, { status: e.target.value })}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold capitalize text-slate-700"
+                    >
+                      {PROGRAMME_ADMIN_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {st.replaceAll('_', ' ')}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
                 {row.programme_type === 'idsp' && (
                   <div className="grid gap-2 sm:grid-cols-2">
@@ -426,7 +514,7 @@ export function AdminApplicationsPage() {
                       onBlur={(e) =>
                         void updateProgField(row.id, { allocated_institution: e.target.value || null })
                       }
-                      placeholder="Final Allocated Host Institution (IDSP)"
+                      placeholder="Approved / Allocated Host College (IDSP)"
                       className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
                     />
                     <input
@@ -434,18 +522,30 @@ export function AdminApplicationsPage() {
                       onBlur={(e) =>
                         void updateProgField(row.id, { allocated_department: e.target.value || null })
                       }
-                      placeholder="Final Allocated Department (IDSP)"
+                      placeholder="Approved / Allocated Department (IDSP)"
                       className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
                     />
                   </div>
                 )}
+                <input
+                  defaultValue={row.internal_notes ?? ''}
+                  onBlur={(e) =>
+                    void updateProgField(row.id, { internal_notes: e.target.value || null })
+                  }
+                  placeholder="Decision reason / note (optional — visible to student)"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
+                />
                 <ProgrammeDocuments formData={row.form_data} />
               </div>
             ))}
           </div>
         )
       ) : tab === 'training' ? (
-        trainingItems.length === 0 ? (
+        trainingLoading ? (
+          <div className="rounded-3xl border border-slate-100 bg-white p-8 text-sm text-slate-500">
+            Loading Morocco Training Programme applications…
+          </div>
+        ) : trainingItems.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
             No Morocco Training Programme applications submitted yet.
           </div>
@@ -454,31 +554,81 @@ export function AdminApplicationsPage() {
             {trainingItems.map((row) => (
               <div
                 key={row.id}
-                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-xs"
+                className="space-y-3 rounded-2xl border border-slate-100 bg-white p-5 shadow-xs"
               >
-                <div>
-                  <span className="rounded-full bg-edu-50 px-2.5 py-0.5 text-[11px] font-bold text-edu-700">
-                    {row.reference_number}
-                  </span>
-                  <h3 className="mt-1.5 font-display text-base font-bold text-slate-900">
-                    {row.applicant_name}
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    {row.applicant_email} · {row.dhiu_programme} · Intake {row.intake_year} ·{' '}
-                    {new Date(row.created_at).toLocaleDateString()}
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <span className="rounded-full bg-edu-50 px-2.5 py-0.5 text-[11px] font-bold text-edu-700">
+                      {row.reference_number}
+                    </span>
+                    <h3 className="mt-1.5 font-display text-base font-bold text-slate-900">
+                      {row.applicant_name}
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      {row.applicant_email} · {row.dhiu_programme} · Intake {row.intake_year} ·{' '}
+                      {new Date(row.created_at).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewModal({
+                          programmeType: 'training',
+                          referenceNumber: row.reference_number,
+                          applicantName: row.applicant_name,
+                          applicantEmail: row.applicant_email,
+                          intakeLabel: `${row.dhiu_programme} · Intake ${row.intake_year}`,
+                          status: row.status,
+                          internalNotes: row.internal_notes,
+                          createdAt: row.created_at,
+                          formData: row.form_data,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Eye className="h-3.5 w-3.5 text-edu-600" />
+                      View Full Form
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadProgrammeFormPdf(
+                          `training-${row.reference_number}`,
+                          getProgrammeDisplayTitle('training'),
+                          row.reference_number,
+                          buildProgrammeSections('training', row.form_data, {
+                            status: row.status,
+                            internalNotes: row.internal_notes,
+                          }),
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-full border border-edu-200 bg-edu-50 px-3 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+                    >
+                      <FileDown className="h-3.5 w-3.5" />
+                      Download PDF
+                    </button>
+                    <select
+                      value={row.status}
+                      onChange={(e) => void updateTrainingField(row.id, { status: e.target.value })}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold capitalize text-slate-700"
+                    >
+                      {TRAINING_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {st.replaceAll('_', ' ')}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
-                <select
-                  value={row.status}
-                  onChange={(e) => void updateTrainingStatus(row.id, e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold capitalize text-slate-700"
-                >
-                  {TRAINING_STATUSES.map((st) => (
-                    <option key={st} value={st}>
-                      {st.replace('_', ' ')}
-                    </option>
-                  ))}
-                </select>
+                <input
+                  defaultValue={row.internal_notes ?? ''}
+                  onBlur={(e) =>
+                    void updateTrainingField(row.id, { internal_notes: e.target.value || null })
+                  }
+                  placeholder="Decision reason / note (optional — visible to student)"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
+                />
                 <ProgrammeDocuments formData={row.form_data} />
               </div>
             ))}
@@ -670,6 +820,7 @@ export function AdminApplicationsPage() {
       )}
         </>
       )}
+      <ProgrammeApplicationModal data={previewModal} onClose={() => setPreviewModal(null)} />
     </div>
   )
 }

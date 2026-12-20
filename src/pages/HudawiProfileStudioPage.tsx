@@ -64,6 +64,7 @@ export function HudawiProfileStudioPage() {
   const [showFormatPopup, setShowFormatPopup] = useState(false)
   const [savedNotice, setSavedNotice] = useState('')
   const [photoError, setPhotoError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [campusSearch, setCampusSearch] = useState('')
   const [campusOpen, setCampusOpen] = useState(false)
   const [deptSearch, setDeptSearch] = useState('')
@@ -135,7 +136,58 @@ export function HudawiProfileStudioPage() {
     [cv.professionalSummary],
   )
 
-  function saveProfile() {
+  function clearFieldError(field: string) {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
+
+  function validateRequiredFields(): Record<string, string> {
+    const errors: Record<string, string> = {}
+    if (!cv.personal.fullName.trim()) {
+      errors.fullName = 'Full Name is required.'
+    }
+    if (!cv.personal.photoDataUrl) {
+      errors.photoDataUrl = 'Profile Photograph is required.'
+    }
+    if (!cv.personal.address.trim()) {
+      errors.address = 'Full Address is required.'
+    }
+    if (!cv.personal.district.trim()) {
+      errors.district = 'District is required.'
+    }
+    if (!cv.personal.state.trim()) {
+      errors.state = 'State is required.'
+    }
+    if (!cv.ugCampus.trim()) {
+      errors.ugCampus = 'UG Campus is required.'
+    }
+    if (!cv.pgDepartment.trim()) {
+      errors.pgDepartment = 'PG Department of DHIU is required.'
+    }
+    if (
+      cv.jobPreferences.selectedPositions.length > 0 &&
+      !cv.jobPreferences.firstPreference.trim()
+    ) {
+      errors.firstPreference = 'First Preference is required.'
+    }
+    if (!cv.jobPreferences.commitmentYears.trim()) {
+      errors.commitmentYears = 'Years of Commitment is required.'
+    }
+    return errors
+  }
+
+  function saveProfile(): boolean {
+    const errors = validateRequiredFields()
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors)
+      setSavedNotice('')
+      return false
+    }
+    setFieldErrors({})
     const updated = { ...cv, updatedAt: new Date().toISOString() }
     setCv(updated)
     localStorage.setItem(storageKey, JSON.stringify(updated))
@@ -147,6 +199,7 @@ export function HudawiProfileStudioPage() {
     }
     setSavedNotice('Unified CV Profile saved.')
     window.setTimeout(() => setSavedNotice(''), 3000)
+    return true
   }
 
   function handlePhotoUpload(file: File | null) {
@@ -163,6 +216,7 @@ export function HudawiProfileStudioPage() {
           ...prev,
           personal: { ...prev.personal, photoDataUrl: reader.result as string },
         }))
+        clearFieldError('photoDataUrl')
       }
     }
     reader.readAsDataURL(file)
@@ -295,14 +349,17 @@ export function HudawiProfileStudioPage() {
                 <input
                   required
                   value={cv.personal.fullName}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    clearFieldError('fullName')
                     setCv((p) => ({
                       ...p,
                       personal: { ...p.personal, fullName: e.target.value },
                     }))
-                  }
+                  }}
                   placeholder="Your full name"
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal focus:border-edu-600 focus:outline-none"
+                  className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm font-normal focus:border-edu-600 focus:outline-none ${
+                    fieldErrors.fullName ? 'border-red-400 bg-red-50/30' : 'border-slate-200'
+                  }`}
                 />
               </label>
 
@@ -318,7 +375,13 @@ export function HudawiProfileStudioPage() {
                       className="h-12 w-12 rounded-xl border border-slate-200 object-cover"
                     />
                   )}
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100">
+                  <label
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold ${
+                      fieldErrors.photoDataUrl
+                        ? 'border border-red-400 bg-red-50 text-red-700 hover:bg-red-100'
+                        : 'bg-edu-50 text-edu-700 hover:bg-edu-100'
+                    }`}
+                  >
                     <Upload className="h-3.5 w-3.5" />
                     Upload Photo (Max 6 MB)
                     <input
@@ -329,9 +392,9 @@ export function HudawiProfileStudioPage() {
                     />
                   </label>
                 </div>
-                {photoError && (
+                {(photoError || fieldErrors.photoDataUrl) && (
                   <p role="alert" className="mt-1.5 text-xs font-medium text-red-600">
-                    {photoError}
+                    {photoError || fieldErrors.photoDataUrl}
                   </p>
                 )}
               </div>
@@ -343,14 +406,17 @@ export function HudawiProfileStudioPage() {
                 rows={2}
                 required
                 value={cv.personal.address}
-                onChange={(e) =>
+                onChange={(e) => {
+                  clearFieldError('address')
                   setCv((p) => ({
                     ...p,
                     personal: { ...p.personal, address: e.target.value },
                   }))
-                }
+                }}
                 placeholder="House name, Post office, Pin code..."
-                className="mt-1.5 w-full rounded-xl border border-slate-200 p-3 text-sm font-normal focus:border-edu-600 focus:outline-none"
+                className={`mt-1.5 w-full rounded-xl border p-3 text-sm font-normal focus:border-edu-600 focus:outline-none ${
+                  fieldErrors.address ? 'border-red-400 bg-red-50/30' : 'border-slate-200'
+                }`}
               />
             </label>
 
@@ -360,14 +426,17 @@ export function HudawiProfileStudioPage() {
                 <input
                   required
                   value={cv.personal.district}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    clearFieldError('district')
                     setCv((p) => ({
                       ...p,
                       personal: { ...p.personal, district: e.target.value },
                     }))
-                  }
+                  }}
                   placeholder="e.g. Malappuram"
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal focus:border-edu-600 focus:outline-none"
+                  className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm font-normal focus:border-edu-600 focus:outline-none ${
+                    fieldErrors.district ? 'border-red-400 bg-red-50/30' : 'border-slate-200'
+                  }`}
                 />
               </label>
 
@@ -375,13 +444,16 @@ export function HudawiProfileStudioPage() {
                 State *
                 <select
                   value={cv.personal.state}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    clearFieldError('state')
                     setCv((p) => ({
                       ...p,
                       personal: { ...p.personal, state: e.target.value },
                     }))
-                  }
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal focus:border-edu-600 focus:outline-none"
+                  }}
+                  className={`mt-1.5 w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm font-normal focus:border-edu-600 focus:outline-none ${
+                    fieldErrors.state ? 'border-red-400 bg-red-50/30' : 'border-slate-200'
+                  }`}
                 >
                   {INDIAN_STATES.map((st) => (
                     <option key={st} value={st}>
@@ -435,7 +507,9 @@ export function HudawiProfileStudioPage() {
                     if (!e.target.value) setCv((p) => ({ ...p, ugCampus: '' }))
                   }}
                   placeholder="Search or select UG campus..."
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-edu-600 focus:outline-none"
+                  className={`w-full rounded-xl border px-3 py-2.5 text-sm focus:border-edu-600 focus:outline-none ${
+                    fieldErrors.ugCampus ? 'border-red-400 bg-red-50/30' : 'border-slate-200'
+                  }`}
                 />
                 {campusOpen && (
                   <>
@@ -454,6 +528,7 @@ export function HudawiProfileStudioPage() {
                             <button
                               type="button"
                               onClick={() => {
+                                clearFieldError('ugCampus')
                                 setCv((p) => ({ ...p, ugCampus: c }))
                                 setCampusSearch('')
                                 setCampusOpen(false)
@@ -490,7 +565,9 @@ export function HudawiProfileStudioPage() {
                     if (!e.target.value) setCv((p) => ({ ...p, pgDepartment: '' }))
                   }}
                   placeholder="Search or select PG department..."
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-edu-600 focus:outline-none"
+                  className={`w-full rounded-xl border px-3 py-2.5 text-sm focus:border-edu-600 focus:outline-none ${
+                    fieldErrors.pgDepartment ? 'border-red-400 bg-red-50/30' : 'border-slate-200'
+                  }`}
                 />
                 {deptOpen && (
                   <>
@@ -509,6 +586,7 @@ export function HudawiProfileStudioPage() {
                             <button
                               type="button"
                               onClick={() => {
+                                clearFieldError('pgDepartment')
                                 setCv((p) => ({ ...p, pgDepartment: d }))
                                 setDeptSearch('')
                                 setDeptOpen(false)
@@ -1075,7 +1153,8 @@ export function HudawiProfileStudioPage() {
                     {label}
                     <select
                       value={cv.jobPreferences[field]}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        if (field === 'firstPreference') clearFieldError('firstPreference')
                         setCv((p) => ({
                           ...p,
                           jobPreferences: {
@@ -1083,8 +1162,12 @@ export function HudawiProfileStudioPage() {
                             [field]: e.target.value,
                           },
                         }))
-                      }
-                      className="mt-1 w-full rounded-xl border border-edu-200 bg-white px-3 py-2 text-xs font-normal"
+                      }}
+                      className={`mt-1 w-full rounded-xl border bg-white px-3 py-2 text-xs font-normal ${
+                        field === 'firstPreference' && fieldErrors.firstPreference
+                          ? 'border-red-400 bg-red-50/30'
+                          : 'border-edu-200'
+                      }`}
                     >
                       <option value="">Select position</option>
                       {cv.jobPreferences.selectedPositions.map((pos) => (
@@ -1179,7 +1262,7 @@ export function HudawiProfileStudioPage() {
             <button
               type="button"
               onClick={() => {
-                saveProfile()
+                if (!saveProfile()) return
                 downloadUnifiedCvPdf(cv, {
                   dhiuId,
                   graduationYear: gradYear,
@@ -1194,7 +1277,7 @@ export function HudawiProfileStudioPage() {
             <button
               type="button"
               onClick={() => {
-                saveProfile()
+                if (!saveProfile()) return
                 downloadUnifiedCvWord(cv, {
                   dhiuId,
                   graduationYear: gradYear,
@@ -1207,6 +1290,22 @@ export function HudawiProfileStudioPage() {
               Download Word
             </button>
           </div>
+
+          {Object.keys(fieldErrors).length > 0 && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-800 shadow-2xs"
+            >
+              <p className="font-semibold">
+                Please complete all required fields (*) before saving:
+              </p>
+              <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
+                {Object.values(fieldErrors).map((err) => (
+                  <li key={err}>{err}</li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {savedNotice && (
             <p

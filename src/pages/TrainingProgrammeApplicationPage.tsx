@@ -21,8 +21,9 @@ const INTAKE_YEARS = [2026, 2027, 2028, 2029, 2030]
 interface UploadedDocInfo {
   fileName: string
   fileSize: number
-  mimeType: string
-  file: File
+  mimeType?: string
+  file?: File
+  documentId?: string
 }
 
 export function TrainingProgrammeApplicationPage({
@@ -33,6 +34,9 @@ export function TrainingProgrammeApplicationPage({
   const { session, profile } = useAuth()
   const [searchParams] = useSearchParams()
   const targetId = propProgrammeId ?? searchParams.get('id') ?? ''
+  const editId = searchParams.get('edit') ?? ''
+  const [editRefNo, setEditRefNo] = useState('')
+  const [editLocked, setEditLocked] = useState(false)
   const [cfgRecord, setCfgRecord] = useState<ProgrammeConfigRecord<TrainingFormConfig>>(
     DEFAULT_TRAINING_CONFIG,
   )
@@ -60,6 +64,65 @@ export function TrainingProgrammeApplicationPage({
       setIntakeYear(matched.intakeYear)
     })
   }, [targetId])
+
+  useEffect(() => {
+    if (!editId || !supabase || !session?.user) return
+    void supabase
+      .from('training_programme_applications')
+      .select('id,reference_number,intake_year,dhiu_programme,status,form_data')
+      .eq('id', editId)
+      .eq('applicant_id', session.user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!data) return
+        setEditRefNo(data.reference_number as string)
+        if (['approved', 'selected'].includes(data.status as string)) {
+          setEditLocked(true)
+          setError('This application has already been approved by admin and cannot be edited.')
+          return
+        }
+        const fd = (data.form_data ?? {}) as Record<string, unknown>
+        const ps = (fd.personal ?? {}) as Record<string, string>
+        const ct = (fd.contact ?? {}) as Record<string, string>
+        const dh = (fd.dhiuData ?? {}) as Record<string, string>
+        const pp = (fd.passport ?? {}) as Record<string, string>
+        const dc = (fd.documents ?? {}) as Record<string, unknown>
+        const dl = (fd.declaration ?? {}) as Record<string, unknown>
+        const py = (fd.payment ?? {}) as Record<string, unknown>
+        setAcceptedCircularIds((p) => ({ ...p, [activeProgramme.id]: true }))
+        if (typeof fd.intakeYear === 'number') setIntakeYear(fd.intakeYear)
+        if (ps.passportName) setPassportName(ps.passportName)
+        if (ps.arabicName) setArabicName(ps.arabicName)
+        if (ps.dob) setDob(ps.dob)
+        if (ps.gender === 'Male' || ps.gender === 'Female') setGender(ps.gender)
+        if (ps.maritalStatus === 'Married' || ps.maritalStatus === 'Single') setMaritalStatus(ps.maritalStatus)
+        if (ps.nationality) setNationality(ps.nationality)
+        if (ct.mobile) setMobile(ct.mobile)
+        if (ct.whatsapp) setWhatsapp(ct.whatsapp)
+        if (ct.email) setEmail(ct.email)
+        if (ct.address) setAddress(ct.address)
+        if (dh.dhiuProgramme === 'Hudawi' || dh.dhiuProgramme === 'Zahrawiyya') setDhiuProgramme(dh.dhiuProgramme)
+        if (dh.completionYear) setCompletionYear(dh.completionYear)
+        if (dh.batch) setBatch(dh.batch)
+        if (dh.currentlyWorking === 'Yes' || dh.currentlyWorking === 'No') setCurrentlyWorking(dh.currentlyWorking)
+        if (dh.workDetails) setWorkDetails(dh.workDetails)
+        if (pp.hasValidPassport === 'Yes' || pp.hasValidPassport === 'No') setHasValidPassport(pp.hasValidPassport)
+        if (pp.passportNumber) setPassportNumber(pp.passportNumber)
+        if (pp.passportIssueDate) setPassportIssueDate(pp.passportIssueDate)
+        if (pp.passportExpiryDate) setPassportExpiryDate(pp.passportExpiryDate)
+        if (pp.passportRemainsValid === 'Yes' || pp.passportRemainsValid === 'No') setPassportRemainsValid(pp.passportRemainsValid)
+        if (pp.readyBeforeOct31 === 'Yes' || pp.readyBeforeOct31 === 'No') setReadyBeforeOct31(pp.readyBeforeOct31)
+        if (dc.photo) setPhotoDoc(dc.photo as UploadedDocInfo)
+        if (dc.arabicCv) setArabicCvDoc(dc.arabicCv as UploadedDocInfo)
+        if (dc.marklist) setMarklistDoc(dc.marklist as UploadedDocInfo)
+        if (dc.customDocs) setCustomDocs(dc.customDocs as Record<string, UploadedDocInfo | null>)
+        setAgreed(Boolean(dl.agreed))
+        if (typeof dl.declarationName === 'string') setDeclarationName(dl.declarationName)
+        if (typeof dl.declarationDate === 'string') setDeclarationDate(dl.declarationDate)
+        if (typeof py.transactionRef === 'string') setTransactionRef(py.transactionRef)
+        if (py.receipt) setPaymentReceipt(py.receipt as PaymentReceiptFile)
+      })
+  }, [editId, session?.user])
 
   const BATCH_OPTIONS = Array.from(
     { length: Math.max(1, activeProgramme.maxBatch || 30) },
@@ -153,6 +216,10 @@ export function TrainingProgrammeApplicationPage({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    if (editLocked) {
+      setError('This application has already been approved by admin and cannot be edited.')
+      return
+    }
     setError('')
     const errors: Record<string, string> = {}
 
@@ -178,7 +245,9 @@ export function TrainingProgrammeApplicationPage({
     }
 
     setSubmitting(true)
-    const refNumber = `DHIU-M6-${intakeYear}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`
+    const refNumber = editId && editRefNo
+      ? editRefNo
+      : `DHIU-M6-${intakeYear}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`
 
     const formData = {
       intakeYear,
@@ -230,17 +299,32 @@ export function TrainingProgrammeApplicationPage({
     const uploadedIds: string[] = []
     try {
       const uploadedFormData = await uploadProgrammeFiles(formData, uploadedIds)
-      const { error: submitError } = await supabase.from('training_programme_applications').insert({
-        reference_number: refNumber,
-        applicant_id: session?.user.id ?? null,
-        intake_year: intakeYear,
-        dhiu_programme: dhiuProgramme,
-        applicant_name: passportName,
-        applicant_email: email,
-        form_data: uploadedFormData,
-        status: 'submitted',
-      })
-      if (submitError) throw submitError
+      if (editId) {
+        const { error: updateError } = await supabase
+          .from('training_programme_applications')
+          .update({
+            intake_year: intakeYear,
+            dhiu_programme: dhiuProgramme,
+            applicant_name: passportName,
+            applicant_email: email,
+            form_data: uploadedFormData,
+          })
+          .eq('id', editId)
+          .eq('applicant_id', session.user.id)
+        if (updateError) throw updateError
+      } else {
+        const { error: submitError } = await supabase.from('training_programme_applications').insert({
+          reference_number: refNumber,
+          applicant_id: session?.user.id ?? null,
+          intake_year: intakeYear,
+          dhiu_programme: dhiuProgramme,
+          applicant_name: passportName,
+          applicant_email: email,
+          form_data: uploadedFormData,
+          status: 'submitted',
+        })
+        if (submitError) throw submitError
+      }
     } catch (err) {
       await cleanupProgrammeFiles(uploadedIds)
       setError(err instanceof Error ? `Could not submit your application: ${err.message}` : 'Could not submit your application. Please try again.')

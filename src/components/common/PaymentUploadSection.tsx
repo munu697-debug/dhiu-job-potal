@@ -4,7 +4,8 @@ import { Check, Copy, CreditCard, Upload } from 'lucide-react'
 export interface PaymentReceiptFile {
   fileName: string
   fileSize: number
-  file: File
+  file?: File
+  documentId?: string
 }
 
 interface PaymentUploadSectionProps {

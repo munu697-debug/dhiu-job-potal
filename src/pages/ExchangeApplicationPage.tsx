@@ -18,13 +18,17 @@ import { PaymentUploadSection, type PaymentReceiptFile } from '../components/com
 interface UploadedMeta {
   fileName: string
   fileSize: number
-  file: File
+  file?: File
+  documentId?: string
 }
 
 export function ExchangeApplicationPage() {
   const { session, profile, role } = useAuth()
   const [searchParams] = useSearchParams()
   const initialUniversity = searchParams.get('university') ?? ''
+  const editId = searchParams.get('edit') ?? ''
+  const [editRefNo, setEditRefNo] = useState('')
+  const [editLocked, setEditLocked] = useState(false)
   const [cfgRecord, setCfgRecord] = useState<ProgrammeConfigRecord<ExchangeFormConfig>>(
     DEFAULT_EXCHANGE_CONFIG,
   )
@@ -116,6 +120,77 @@ export function ExchangeApplicationPage() {
       setLoadingCfg(false)
     })
   }, [initialUniversity])
+
+  useEffect(() => {
+    if (!editId || !supabase || !session?.user) return
+    void supabase
+      .from('programme_applications')
+      .select('id,reference_number,status,form_data')
+      .eq('id', editId)
+      .eq('applicant_id', session.user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!data) return
+        setEditRefNo(data.reference_number as string)
+        if (['approved', 'selected', 'allocated'].includes(data.status as string)) {
+          setEditLocked(true)
+          setError('This application has already been approved by admin and cannot be edited.')
+          return
+        }
+        const fd = (data.form_data ?? {}) as Record<string, unknown>
+        const st = (fd.student ?? {}) as Record<string, string>
+        const pp = (fd.passport ?? {}) as Record<string, string>
+        const dc = (fd.documents ?? {}) as Record<string, unknown>
+        const qu = (fd.questions ?? {}) as Record<string, unknown>
+        const em = (fd.emergency ?? {}) as Record<string, string>
+        const dl = (fd.declaration ?? {}) as Record<string, unknown>
+        const py = (fd.payment ?? {}) as Record<string, unknown>
+        setCircularAccepted(true)
+        if (typeof fd.selectedUniversity === 'string') setSelectedUniversity(fd.selectedUniversity)
+        if (typeof fd.intakeTerm === 'string') setIntakeTerm(fd.intakeTerm)
+        if (st.fullName) setFullName(st.fullName)
+        if (st.academicLevel === 'UG' || st.academicLevel === 'PG') setAcademicLevel(st.academicLevel)
+        if (st.institution) setInstitution(st.institution)
+        if (st.programmeDept) setProgrammeDept(st.programmeDept)
+        if (st.semester) setSemester(st.semester)
+        if (st.examRegNo) setExamRegNo(st.examRegNo)
+        if (st.pgEnrolmentNo) setPgEnrolmentNo(st.pgEnrolmentNo)
+        if (st.lastPercentage) setLastPercentage(st.lastPercentage)
+        if (st.whatsapp) setWhatsapp(st.whatsapp)
+        if (st.guideName) setGuideName(st.guideName)
+        if (st.guideContact) setGuideContact(st.guideContact)
+        if (pp.hasPassport === 'Yes' || pp.hasPassport === 'No') setHasPassport(pp.hasPassport)
+        if (pp.passportNo) setPassportNo(pp.passportNo)
+        if (pp.issueDate) setIssueDate(pp.issueDate)
+        if (pp.expiryDate) setExpiryDate(pp.expiryDate)
+        if (pp.issuePlace) setIssuePlace(pp.issuePlace)
+        if (pp.passportStatus === 'Applied' || pp.passportStatus === 'Not yet applied') setPassportStatus(pp.passportStatus)
+        if (pp.expectedPassportDate) setExpectedPassportDate(pp.expectedPassportDate)
+        if (pp.willingToTravel === 'Yes' || pp.willingToTravel === 'No') setWillingToTravel(pp.willingToTravel)
+        if (pp.travelExplanation) setTravelExplanation(pp.travelExplanation)
+        if (dc.photo) setPhoto(dc.photo as UploadedMeta)
+        if (dc.noc) setNoc(dc.noc as UploadedMeta)
+        if (dc.recLetter) setRecLetter(dc.recLetter as UploadedMeta)
+        if (dc.marklist) setMarklist(dc.marklist as UploadedMeta)
+        if (dc.sop) setSop(dc.sop as UploadedMeta)
+        if (dc.customDocs) setCustomDocs(dc.customDocs as Record<string, UploadedMeta | null>)
+        if (typeof qu.motivation === 'string') setMotivation(qu.motivation)
+        if (qu.prevExchange === 'Yes' || qu.prevExchange === 'No') setPrevExchange(qu.prevExchange)
+        if (typeof qu.prevExchangeDetails === 'string') setPrevExchangeDetails(qu.prevExchangeDetails)
+        if (qu.hasCommitments === 'Yes' || qu.hasCommitments === 'No') setHasCommitments(qu.hasCommitments)
+        if (typeof qu.commitmentsDetails === 'string') setCommitmentsDetails(qu.commitmentsDetails)
+        if (qu.complyConditions === 'Yes' || qu.complyConditions === 'No') setComplyConditions(qu.complyConditions)
+        if (qu.customAnswers) setCustomAnswers(qu.customAnswers as Record<string, string>)
+        if (em.emergencyName) setEmergencyName(em.emergencyName)
+        if (em.emergencyRelation) setEmergencyRelation(em.emergencyRelation)
+        if (em.emergencyContact) setEmergencyContact(em.emergencyContact)
+        setAgreed(Boolean(dl.agreed))
+        if (typeof dl.declName === 'string') setDeclName(dl.declName)
+        if (typeof dl.declDate === 'string') setDeclDate(dl.declDate)
+        if (typeof py.transactionRef === 'string') setTransactionRef(py.transactionRef)
+        if (py.receipt) setPaymentReceipt(py.receipt as PaymentReceiptFile)
+      })
+  }, [editId, session?.user])
 
   function pickFile(
     file: File | null,
@@ -227,6 +302,10 @@ export function ExchangeApplicationPage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    if (editLocked) {
+      setError('This application has already been approved by admin and cannot be edited.')
+      return
+    }
     setError('')
     const errors: Record<string, string> = {}
     if (!photo) errors.photo = 'Student Photograph is required.'
@@ -252,10 +331,12 @@ export function ExchangeApplicationPage() {
       return
     }
     setSubmitting(true)
-    const refNo = `DHIU-EX-${new Date().getFullYear()}-${Math.random()
-      .toString(36)
-      .substring(2, 6)
-      .toUpperCase()}`
+    const refNo = editId && editRefNo
+      ? editRefNo
+      : `DHIU-EX-${new Date().getFullYear()}-${Math.random()
+          .toString(36)
+          .substring(2, 6)
+          .toUpperCase()}`
 
     const formData = {
       selectedUniversity,
@@ -320,17 +401,31 @@ export function ExchangeApplicationPage() {
     const uploadedIds: string[] = []
     try {
       const uploadedFormData = await uploadProgrammeFiles(formData, uploadedIds)
-      const { error: submitError } = await supabase.from('programme_applications').insert({
-        programme_type: 'exchange',
-        reference_number: refNo,
-        applicant_id: session?.user.id ?? null,
-        applicant_name: fullName,
-        applicant_email: profile?.email ?? session?.user.email ?? '',
-        intake_label: `${selectedUniversity} (${intakeTerm})`,
-        form_data: uploadedFormData,
-        status: 'submitted',
-      })
-      if (submitError) throw submitError
+      if (editId) {
+        const { error: updateError } = await supabase
+          .from('programme_applications')
+          .update({
+            applicant_name: fullName,
+            applicant_email: profile?.email ?? session?.user.email ?? '',
+            intake_label: `${selectedUniversity} (${intakeTerm})`,
+            form_data: uploadedFormData,
+          })
+          .eq('id', editId)
+          .eq('applicant_id', session.user.id)
+        if (updateError) throw updateError
+      } else {
+        const { error: submitError } = await supabase.from('programme_applications').insert({
+          programme_type: 'exchange',
+          reference_number: refNo,
+          applicant_id: session?.user.id ?? null,
+          applicant_name: fullName,
+          applicant_email: profile?.email ?? session?.user.email ?? '',
+          intake_label: `${selectedUniversity} (${intakeTerm})`,
+          form_data: uploadedFormData,
+          status: 'submitted',
+        })
+        if (submitError) throw submitError
+      }
     } catch (err) {
       await cleanupProgrammeFiles(uploadedIds)
       setError(err instanceof Error ? `Could not submit your application: ${err.message}` : 'Could not submit your application. Please try again.')

@@ -1,6 +1,6 @@
 import { cleanupProgrammeFiles, uploadProgrammeFiles } from '../services/documents/programmeDocuments'
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Download, ExternalLink, ShieldCheck, Upload } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthContext'
 import { supabase } from '../lib/supabase/client'
@@ -21,11 +21,16 @@ import { PaymentUploadSection, type PaymentReceiptFile } from '../components/com
 interface UploadedMeta {
   fileName: string
   fileSize: number
-  file: File
+  file?: File
+  documentId?: string
 }
 
 export function IdspApplicationPage({ previewMode = false }: { previewMode?: boolean } = {}) {
   const { session, profile } = useAuth()
+  const [searchParams] = useSearchParams()
+  const editId = searchParams.get('edit') ?? ''
+  const [editRefNo, setEditRefNo] = useState('')
+  const [editLocked, setEditLocked] = useState(false)
   const [cfgRecord, setCfgRecord] = useState<ProgrammeConfigRecord<IdspFormConfig>>(
     DEFAULT_IDSP_CONFIG,
   )
@@ -95,6 +100,61 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
       setLoadingCfg(false)
     })
   }, [])
+
+  useEffect(() => {
+    if (!editId || !supabase || !session?.user) return
+    void supabase
+      .from('programme_applications')
+      .select('id,reference_number,status,form_data')
+      .eq('id', editId)
+      .eq('applicant_id', session.user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!data) return
+        setEditRefNo(data.reference_number as string)
+        if (['approved', 'selected', 'allocated'].includes(data.status as string)) {
+          setEditLocked(true)
+          setError('This application has already been approved by admin and cannot be edited.')
+          return
+        }
+        const fd = (data.form_data ?? {}) as Record<string, unknown>
+        const st = (fd.student ?? {}) as Record<string, string>
+        const ac = (fd.academic ?? {}) as Record<string, unknown>
+        const pr = (fd.preferences ?? {}) as Record<string, unknown>
+        const dc = (fd.documents ?? {}) as Record<string, unknown>
+        const py = (fd.payment ?? {}) as Record<string, unknown>
+        setCircularAgreed(Boolean(fd.circularAgreed ?? true))
+        if (st.fullName) setFullName(st.fullName)
+        if (st.admissionNo) setAdmissionNo(st.admissionNo)
+        if (st.examRegNo) setExamRegNo(st.examRegNo)
+        if (st.contactNo) setContactNo(st.contactNo)
+        if (st.personalEmail) setPersonalEmail(st.personalEmail)
+        if (typeof ac.homeInstitution === 'string') setHomeInstitution(ac.homeInstitution)
+        if (typeof ac.department === 'string') setDepartment(ac.department)
+        if (typeof ac.currentSemester === 'string') setCurrentSemester(ac.currentSemester)
+        if (typeof ac.percentage === 'string') setPercentage(ac.percentage)
+        if (typeof ac.achievements === 'string') setAchievements(ac.achievements)
+        if (ac.prevYearMarklist) setPrevYearMarklist(ac.prevYearMarklist as UploadedMeta)
+        if (ac.prevSemMarklist) setPrevSemMarklist(ac.prevSemMarklist as UploadedMeta)
+        if (typeof pr.pref1 === 'string') setPref1(pr.pref1)
+        if (typeof pr.pref2 === 'string') setPref2(pr.pref2)
+        if (typeof pr.pref3 === 'string') setPref3(pr.pref3)
+        if (typeof pr.preferredDept === 'string') setPreferredDept(pr.preferredDept)
+        if (pr.motivationMode === 'pdf' || pr.motivationMode === 'text') setMotivationMode(pr.motivationMode)
+        if (typeof pr.motivationText === 'string') setMotivationText(pr.motivationText)
+        if (pr.motivationPdf) setMotivationPdf(pr.motivationPdf as UploadedMeta)
+        if (pr.allocationFlexibility === 'Yes' || pr.allocationFlexibility === 'No') {
+          setAllocationFlexibility(pr.allocationFlexibility)
+        }
+        if (dc.nocFile) setNocFile(dc.nocFile as UploadedMeta)
+        if (dc.lastSemMarklist) setLastSemMarklist(dc.lastSemMarklist as UploadedMeta)
+        if (dc.sopFile) setSopFile(dc.sopFile as UploadedMeta)
+        if (dc.customDocs) setCustomDocs(dc.customDocs as Record<string, UploadedMeta | null>)
+        if (typeof py.transactionRef === 'string') setTransactionRef(py.transactionRef)
+        if (py.receipt) setPaymentReceipt(py.receipt as PaymentReceiptFile)
+        setSelfDeclared(Boolean(fd.selfDeclared))
+      })
+  }, [editId, session?.user])
 
   const availableInstitutions =
     cfgRecord.config.institutions && cfgRecord.config.institutions.length > 0
@@ -286,12 +346,18 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
   }
 
   async function handleFinalSubmit() {
+    if (editLocked) {
+      setError('This application has already been approved by admin and cannot be edited.')
+      return
+    }
     setError('')
     setSubmitting(true)
-    const refNo = `DHIU-IDSP-${new Date().getFullYear()}-${Math.random()
-      .toString(36)
-      .substring(2, 6)
-      .toUpperCase()}`
+    const refNo = editId && editRefNo
+      ? editRefNo
+      : `DHIU-IDSP-${new Date().getFullYear()}-${Math.random()
+          .toString(36)
+          .substring(2, 6)
+          .toUpperCase()}`
 
     const formData = {
       cycle: cfgRecord.config.cycle,
@@ -342,17 +408,30 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
     const uploadedIds: string[] = []
     try {
       const uploadedFormData = await uploadProgrammeFiles(formData, uploadedIds)
-      const { error: submitError } = await supabase.from('programme_applications').insert({
-        programme_type: 'idsp',
-        reference_number: refNo,
-        applicant_id: session?.user.id ?? null,
-        applicant_name: fullName,
-        applicant_email: personalEmail,
-        intake_label: cfgRecord.config.cycle,
-        form_data: uploadedFormData,
-        status: 'submitted',
-      })
-      if (submitError) throw submitError
+      if (editId) {
+        const { error: updateError } = await supabase
+          .from('programme_applications')
+          .update({
+            applicant_name: fullName,
+            applicant_email: personalEmail,
+            form_data: uploadedFormData,
+          })
+          .eq('id', editId)
+          .eq('applicant_id', session.user.id)
+        if (updateError) throw updateError
+      } else {
+        const { error: submitError } = await supabase.from('programme_applications').insert({
+          programme_type: 'idsp',
+          reference_number: refNo,
+          applicant_id: session?.user.id ?? null,
+          applicant_name: fullName,
+          applicant_email: personalEmail,
+          intake_label: cfgRecord.config.cycle,
+          form_data: uploadedFormData,
+          status: 'submitted',
+        })
+        if (submitError) throw submitError
+      }
     } catch (err) {
       await cleanupProgrammeFiles(uploadedIds)
       setError(err instanceof Error ? `Could not submit your application: ${err.message}` : 'Could not submit your application. Please try again.')
