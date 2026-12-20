@@ -14,10 +14,43 @@ function accountError(message: string | null) {
   return message
 }
 
+async function fetchVerificationStatus(userId: string, role: AccountRole | null): Promise<boolean> {
+  if (!supabase || !role) return false
+  if (role === 'admin') return true
+  if (role === 'hudawi') {
+    const { data } = await supabase
+      .from('hudawi_profiles')
+      .select('verification_status')
+      .eq('user_id', userId)
+      .maybeSingle()
+    return data?.verification_status === 'approved'
+  }
+  if (role === 'degree_student' || role === 'pg_student') {
+    const { data } = await supabase
+      .from('student_profiles')
+      .select('verification_status')
+      .eq('user_id', userId)
+      .maybeSingle()
+    return data?.verification_status === 'approved'
+  }
+  if (role === 'institution') {
+    const { data } = await supabase
+      .from('institution_members')
+      .select('institutions(verification_status)')
+      .eq('user_id', userId)
+      .maybeSingle()
+    const instRel = (data as { institutions?: { verification_status?: string } | { verification_status?: string }[] | null } | null)?.institutions
+    const status = Array.isArray(instRel) ? instRel[0]?.verification_status : instRel?.verification_status
+    return status === 'approved'
+  }
+  return false
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<AccountProfile | null>(null)
   const [role, setRole] = useState<AccountRole | null>(null)
+  const [verified, setVerified] = useState(false)
   const [loading, setLoading] = useState(Boolean(supabase))
   const [error, setError] = useState<string | null>(null)
 
@@ -34,7 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         request++
         loadedUserId = null
         loadingUserId = null
-        if (alive) { setSession(null); setProfile(null); setRole(null); setLoading(false) }
+        if (alive) { setSession(null); setProfile(null); setRole(null); setVerified(false); setLoading(false) }
         return
       }
       if (!force && (loadedUserId === next.user.id || loadingUserId === next.user.id)) {
@@ -48,11 +81,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         client.from('profiles').select('id,full_name,email,phone,account_status').eq('id', next.user.id).single(),
         client.from('user_roles').select('role').eq('user_id', next.user.id).single(),
       ])
+      const nextRole = (roleResult.data?.role as AccountRole) ?? null
+      const isVerified = await fetchVerificationStatus(next.user.id, nextRole)
       if (!alive || current !== request) return
       loadingUserId = null
       loadedUserId = profileResult.error || roleResult.error ? null : next.user.id
       setProfile(profileResult.data as AccountProfile | null)
-      setRole((roleResult.data?.role as AccountRole) ?? null)
+      setRole(nextRole)
+      setVerified(isVerified)
       setError(accountError(profileResult.error?.message ?? roleResult.error?.message ?? null))
       setLoading(false)
     }
@@ -71,15 +107,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data } = await supabase.auth.getSession()
     const next = data.session
     setSession(next)
-    if (!next) { setProfile(null); setRole(null); return }
+    if (!next) { setProfile(null); setRole(null); setVerified(false); return }
     const [p, r] = await Promise.all([
       supabase.from('profiles').select('id,full_name,email,phone,account_status').eq('id', next.user.id).single(),
       supabase.from('user_roles').select('role').eq('user_id', next.user.id).single(),
     ])
+    const nextRole = (r.data?.role as AccountRole) ?? null
+    const isVerified = await fetchVerificationStatus(next.user.id, nextRole)
     setProfile(p.data as AccountProfile | null)
-    setRole((r.data?.role as AccountRole) ?? null)
+    setRole(nextRole)
+    setVerified(isVerified)
     setError(accountError(p.error?.message ?? r.error?.message ?? null))
   }
 
-  return <AuthContext.Provider value={{ session, profile, role, loading, error, refresh }}>{children}</AuthContext.Provider>
+  const nextRole = role
+  const isZahrawiyya =
+    nextRole === 'hudawi' && session?.user.user_metadata?.programme === 'Zahrawiyya'
+
+  return <AuthContext.Provider value={{ session, profile, role: nextRole, isZahrawiyya, verified, loading, error, refresh }}>{children}</AuthContext.Provider>
 }

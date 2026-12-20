@@ -11,6 +11,8 @@ import {
   type ProgrammeConfigRecord,
 } from '../data/programmeFormsData'
 import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
+import { CircularModalButton } from '../components/common/CircularModalButton'
+import { PaymentUploadSection, type PaymentReceiptFile } from '../components/common/PaymentUploadSection'
 
 interface UploadedMeta {
   fileName: string
@@ -64,6 +66,8 @@ export function ExchangeApplicationPage() {
   const [marklist, setMarklist] = useState<UploadedMeta | null>(null)
   const [sop, setSop] = useState<UploadedMeta | null>(null)
   const [customDocs, setCustomDocs] = useState<Record<string, UploadedMeta | null>>({})
+  const [transactionRef, setTransactionRef] = useState('')
+  const [paymentReceipt, setPaymentReceipt] = useState<PaymentReceiptFile | null>(null)
 
   // 5. Additional Questions
   const [motivation, setMotivation] = useState('')
@@ -83,9 +87,9 @@ export function ExchangeApplicationPage() {
   const [agreed, setAgreed] = useState(false)
   const [declName, setDeclName] = useState('')
   const [declDate, setDeclDate] = useState(new Date().toISOString().slice(0, 10))
-  const [declSig, setDeclSig] = useState<UploadedMeta | null>(null)
 
   const [submitting, setSubmitting] = useState(false)
+  const [circularAccepted, setCircularAccepted] = useState(false)
   const [error, setError] = useState('')
   const [submittedRef, setSubmittedRef] = useState<string | null>(null)
 
@@ -220,6 +224,12 @@ export function ExchangeApplicationPage() {
       setError(`Please upload required document: ${missingCustomDoc.label}.`)
       return
     }
+    const hasPayment = Boolean(cfgRecord.config.upiId?.trim() || cfgRecord.config.feeAmount?.trim())
+    const requireReceipt = hasPayment && (cfgRecord.config.showPaymentUpload ?? true)
+    if (requireReceipt && !paymentReceipt) {
+      setError('Please upload your payment receipt / screenshot.')
+      return
+    }
     if (!agreed) {
       setError('Please read and agree to the Applicant Declaration.')
       return
@@ -258,6 +268,15 @@ export function ExchangeApplicationPage() {
         travelExplanation,
       },
       documents: { photo, noc, recLetter, marklist, sop, customDocs },
+      payment:
+        cfgRecord.config.upiId?.trim() || cfgRecord.config.feeAmount?.trim()
+          ? {
+              feeAmount: cfgRecord.config.feeAmount ?? '',
+              upiId: cfgRecord.config.upiId ?? '',
+              transactionRef,
+              receipt: paymentReceipt,
+            }
+          : null,
       questions: {
         motivation,
         prevExchange,
@@ -268,7 +287,7 @@ export function ExchangeApplicationPage() {
         customAnswers,
       },
       emergency: { emergencyName, emergencyRelation, emergencyContact },
-      declaration: { agreed, declName, declDate, declSig },
+      declaration: { agreed, declName, declDate },
     }
 
     if (!supabase) {
@@ -384,6 +403,25 @@ export function ExchangeApplicationPage() {
         </p>
       </div>
 
+      {cfgRecord.config.circularText?.trim() && (
+        <div className="flex flex-wrap items-center gap-3">
+          <CircularModalButton
+            buttonLabel="Academic Exchange Circular"
+            title="Academic Exchange Circular"
+            text={cfgRecord.config.circularText}
+            requireAck
+            acknowledged={circularAccepted}
+            onAcknowledge={() => setCircularAccepted(true)}
+            ackLabel="I have read and understood the Academic Exchange Circular and agree to abide by all the rules, regulations, and conditions of the programme."
+          />
+          {!circularAccepted && (
+            <span className="text-xs font-medium text-amber-700">
+              Please read and accept the circular to continue.
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="flex items-start gap-3 rounded-2xl border border-edu-100 bg-edu-50/60 p-4 text-xs text-slate-700">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-edu-600" />
         <p>
@@ -404,6 +442,13 @@ export function ExchangeApplicationPage() {
         </p>
       )}
 
+      {cfgRecord.config.circularText?.trim() && !circularAccepted ? (
+        <div className="rounded-3xl border border-edu-100 bg-white p-6 text-center shadow-xs">
+          <p className="text-sm font-semibold text-slate-800">
+            Please read the Academic Exchange Circular and tick the acknowledgement box to continue.
+          </p>
+        </div>
+      ) : (
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* 1. Exchange Programme Selection */}
         <section className="space-y-4 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs">
@@ -903,7 +948,7 @@ export function ExchangeApplicationPage() {
               university.
             </span>
           </label>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-xs font-semibold text-slate-700">
               Applicant&apos;s Full Name *
               <input
@@ -923,38 +968,38 @@ export function ExchangeApplicationPage() {
                 className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
               />
             </label>
-            <div className="block text-xs font-semibold text-slate-700">
-              <span>Applicant&apos;s Signature (Max 5 MB)</span>
-              <div className="mt-1.5 flex items-center gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100">
-                  <Upload className="h-3.5 w-3.5" />
-                  {declSig ? 'Replace Signature' : 'Upload Signature'}
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,.pdf"
-                    className="hidden"
-                    onChange={(e) => pickFile(e.target.files?.[0] ?? null, setDeclSig, 5)}
-                  />
-                </label>
-                {declSig && (
-                  <span className="truncate text-[11px] font-medium text-emerald-700">
-                    ✓ {declSig.fileName}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-          <div className="pt-2">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded-full bg-edu-600 px-6 py-3 text-xs font-semibold text-white shadow-sm hover:bg-edu-700 disabled:opacity-50"
-            >
-              {submitting ? 'Submitting Application…' : 'Submit Exchange Application'}
-            </button>
           </div>
         </section>
+
+        <PaymentUploadSection
+          sectionTitle="Application Fee Payment"
+          upiId={cfgRecord.config.upiId}
+          feeAmount={cfgRecord.config.feeAmount}
+          showUpload={cfgRecord.config.showPaymentUpload ?? true}
+          transactionRef={transactionRef}
+          onTransactionRefChange={setTransactionRef}
+          receipt={paymentReceipt}
+          onReceiptSelect={(file) => {
+            if (!file) return
+            if (file.size > 9 * 1024 * 1024) {
+              setError(`${file.name} exceeds 9 MB limit.`)
+              return
+            }
+            setPaymentReceipt({ fileName: file.name, fileSize: file.size, file })
+          }}
+        />
+
+        <div className="pt-2">
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded-full bg-edu-600 px-6 py-3 text-xs font-semibold text-white shadow-sm hover:bg-edu-700 disabled:opacity-50"
+          >
+            {submitting ? 'Submitting Application…' : 'Submit Exchange Application'}
+          </button>
+        </div>
       </form>
+      )}
     </div>
   )
 }

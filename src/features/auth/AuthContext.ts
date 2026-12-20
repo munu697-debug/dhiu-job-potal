@@ -6,6 +6,8 @@ export interface AuthState {
   session: Session | null
   profile: AccountProfile | null
   role: AccountRole | null
+  isZahrawiyya: boolean
+  verified: boolean
   loading: boolean
   error: string | null
   refresh: () => Promise<void>

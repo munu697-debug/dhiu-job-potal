@@ -119,8 +119,8 @@ export function AdminVerificationsPage() {
       heading: `${person?.full_name ?? 'Applicant'} (${ROLE_LABELS[item.verification_type] ?? item.verification_type})`,
       fields: [
         { label: 'Email', value: person?.email ?? 'Unavailable' },
-        { label: 'DHIU ID', value: identity?.dhiu_id ?? 'Unavailable' },
-        { label: 'Programme', value: identity?.programme ?? 'Unavailable' },
+        { label: 'Ad no / Roll no', value: identity?.dhiu_id ?? 'Unavailable' },
+        { label: 'UG College', value: identity?.programme ?? 'Unavailable' },
         {
           label: item.verification_type === 'hudawi' ? 'Graduation Year' : 'Department / Year',
           value:
@@ -151,9 +151,6 @@ export function AdminVerificationsPage() {
           <h1 className="mt-3 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
             Users Verification &amp; Review
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Compare submitted DHIU admission IDs and academic details with official records before approving.
-          </p>
         </div>
 
         {visible.length > 0 && (
@@ -283,13 +280,13 @@ export function AdminVerificationsPage() {
 
                   <dl className="mt-4 grid gap-2 rounded-2xl bg-slate-50 p-3.5 text-xs">
                     <div className="flex justify-between gap-2">
-                      <dt className="font-semibold text-slate-500">DHIU ID</dt>
+                      <dt className="font-semibold text-slate-500">Ad no / Roll no</dt>
                       <dd className="font-semibold text-slate-900">
                         {identity?.dhiu_id ?? 'Unavailable'}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <dt className="font-semibold text-slate-500">Programme</dt>
+                      <dt className="font-semibold text-slate-500">UG College</dt>
                       <dd className="truncate text-slate-800">
                         {identity?.programme ?? 'Unavailable'}
                       </dd>

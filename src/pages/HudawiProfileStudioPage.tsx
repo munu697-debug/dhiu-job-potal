@@ -60,7 +60,6 @@ export function HudawiProfileStudioPage() {
   const userId = session?.user.id ?? 'guest'
   const storageKey = getUnifiedCvStorageKey(userId)
 
-  const [tab, setTab] = useState<'builder' | 'documents'>('builder')
   const [showPreview, setShowPreview] = useState(false)
   const [showFormatPopup, setShowFormatPopup] = useState(false)
   const [savedNotice, setSavedNotice] = useState('')
@@ -178,7 +177,7 @@ export function HudawiProfileStudioPage() {
       return
     }
     if (dhiuId.trim().length < 2) {
-      setVerifyError('Enter your DHIU Admission / ID Number.')
+      setVerifyError('Enter your Exam Reg No.')
       return
     }
     const yearNum = Number(gradYear)
@@ -198,7 +197,6 @@ export function HudawiProfileStudioPage() {
       setVerifyError(rpcError.message)
     } else {
       setVerificationStatus('pending')
-      setVerifyMessage('DHIU verification details submitted for administrator review.')
     }
     setVerifying(false)
   }
@@ -273,34 +271,8 @@ export function HudawiProfileStudioPage() {
         </div>
       </div>
 
-      {/* Mode Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setTab('builder')}
-            className={`rounded-full px-4 py-2 text-xs font-semibold ${
-              tab === 'builder'
-                ? 'bg-edu-600 text-white'
-                : 'bg-white text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            Form
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('documents')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold ${
-              tab === 'documents'
-                ? 'bg-edu-600 text-white'
-                : 'bg-white text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <FileText className="h-3.5 w-3.5" />
-            Uploaded CV
-          </button>
-        </div>
-
+      {/* Top Guidelines Bar */}
+      <div className="flex flex-wrap items-center justify-end gap-2 border-b border-slate-200 pb-3">
         <button
           type="button"
           onClick={() => setShowFormatPopup(true)}
@@ -311,15 +283,7 @@ export function HudawiProfileStudioPage() {
         </button>
       </div>
 
-      {tab === 'documents' ? (
-        <DocumentsPage
-          title="Uploaded CV"
-          subtitle="Upload, preview, save, or replace your private CV (PDF, DOC, DOCX · Max 9 MB)."
-          defaultType="cv"
-          cvOnly
-        />
-      ) : (
-        <div className="space-y-6">
+      <div className="space-y-6">
           {/* 1. Personal Details */}
           <section className="space-y-4 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs">
             <h2 className="font-display text-lg font-bold text-slate-900">
@@ -581,11 +545,11 @@ export function HudawiProfileStudioPage() {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="block text-xs font-semibold text-slate-700">
-                    DHIU Admission / ID Number *
+                    Exam Reg No *
                     <input
                       value={dhiuId}
                       onChange={(e) => setDhiuId(e.target.value)}
-                      placeholder="e.g. DHIU-2024-0123"
+                      placeholder="Enter your Exam Reg No"
                       className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none"
                     />
                   </label>
@@ -1253,7 +1217,13 @@ export function HudawiProfileStudioPage() {
             </p>
           )}
         </div>
-      )}
+
+      <DocumentsPage
+        title="Uploaded CV"
+        subtitle="Upload, preview, save, or replace your private CV (PDF, DOC, DOCX · Max 9 MB)."
+        defaultType="cv"
+        cvOnly
+      />
 
       {/* A4 Preview Modal */}
       {showPreview && (

@@ -12,6 +12,8 @@ import {
   type TrainingFormConfig,
 } from '../data/programmeFormsData'
 import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
+import { CircularModalButton } from '../components/common/CircularModalButton'
+import { PaymentUploadSection, type PaymentReceiptFile } from '../components/common/PaymentUploadSection'
 
 const INTAKE_YEARS = [2026, 2027, 2028, 2029, 2030]
 
@@ -90,6 +92,8 @@ export function TrainingProgrammeApplicationPage({
   const [arabicCvDoc, setArabicCvDoc] = useState<UploadedDocInfo | null>(null)
   const [marklistDoc, setMarklistDoc] = useState<UploadedDocInfo | null>(null)
   const [customDocs, setCustomDocs] = useState<Record<string, UploadedDocInfo | null>>({})
+  const [transactionRef, setTransactionRef] = useState('')
+  const [paymentReceipt, setPaymentReceipt] = useState<PaymentReceiptFile | null>(null)
 
   // Declaration
   const [agreed, setAgreed] = useState(false)
@@ -97,9 +101,9 @@ export function TrainingProgrammeApplicationPage({
   const [declarationDate, setDeclarationDate] = useState(
     new Date().toISOString().slice(0, 10),
   )
-  const [signature, setSignature] = useState<UploadedDocInfo | null>(null)
 
   const [submitting, setSubmitting] = useState(false)
+  const [acceptedCircularIds, setAcceptedCircularIds] = useState<Record<string, boolean>>({})
   const [error, setError] = useState('')
   const [submittedRef, setSubmittedRef] = useState<string | null>(null)
 
@@ -128,7 +132,6 @@ export function TrainingProgrammeApplicationPage({
     }
     if (kind === 'photo') setPhotoDoc(info)
     else if (kind === 'arabic_cv') setArabicCvDoc(info)
-    else if (kind === 'signature') setSignature(info)
     else setMarklistDoc(info)
   }
 
@@ -145,6 +148,12 @@ export function TrainingProgrammeApplicationPage({
     )
     if (missingCustom) {
       setError(`Please upload required document: ${missingCustom.label}.`)
+      return
+    }
+    const hasPayment = Boolean(activeProgramme.upiId?.trim() || activeProgramme.feeAmount?.trim())
+    const requireReceipt = hasPayment && (activeProgramme.showPaymentUpload ?? true)
+    if (requireReceipt && !paymentReceipt) {
+      setError('Please upload your payment receipt / screenshot.')
       return
     }
     if (!agreed) {
@@ -180,7 +189,16 @@ export function TrainingProgrammeApplicationPage({
           dhiuProgramme === 'Hudawi' ? 'DHIU PG Marklist' : 'Zahrawiyya Degree Marklist',
         customDocs,
       },
-      declaration: { agreed, declarationName, declarationDate, signature },
+      payment:
+        activeProgramme.upiId?.trim() || activeProgramme.feeAmount?.trim()
+          ? {
+              feeAmount: activeProgramme.feeAmount ?? '',
+              upiId: activeProgramme.upiId ?? '',
+              transactionRef,
+              receipt: paymentReceipt,
+            }
+          : null,
+      declaration: { agreed, declarationName, declarationDate },
     }
 
     if (!supabase) {
@@ -329,6 +347,27 @@ export function TrainingProgrammeApplicationPage({
         </p>
       </div>
 
+      {activeProgramme.circularText?.trim() && (
+        <div className="flex flex-wrap items-center gap-3">
+          <CircularModalButton
+            buttonLabel="Programme Circular"
+            title={`${activeProgramme.title} — Circular`}
+            text={activeProgramme.circularText}
+            requireAck
+            acknowledged={Boolean(acceptedCircularIds[activeProgramme.id])}
+            onAcknowledge={() =>
+              setAcceptedCircularIds((prev) => ({ ...prev, [activeProgramme.id]: true }))
+            }
+            ackLabel="I have read and understood the Programme Circular and agree to abide by all the rules, regulations, and conditions of the programme."
+          />
+          {!acceptedCircularIds[activeProgramme.id] && (
+            <span className="text-xs font-medium text-amber-700">
+              Please read and accept the circular to continue.
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Privacy Notice */}
       <div className="flex items-start gap-3 rounded-2xl border border-edu-100 bg-edu-50/60 p-4 text-xs text-slate-700">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-edu-600" />
@@ -351,6 +390,13 @@ export function TrainingProgrammeApplicationPage({
         </p>
       )}
 
+      {activeProgramme.circularText?.trim() && !acceptedCircularIds[activeProgramme.id] ? (
+        <div className="rounded-3xl border border-edu-100 bg-white p-6 text-center shadow-xs">
+          <p className="text-sm font-semibold text-slate-800">
+            Please read the Programme Circular and tick the acknowledgement box to continue.
+          </p>
+        </div>
+      ) : (
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Section 1: Programme Information */}
         <section className="space-y-4 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs">
@@ -794,7 +840,7 @@ export function TrainingProgrammeApplicationPage({
               Institute, Morocco.
             </span>
           </label>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-xs font-semibold text-slate-700">
               Applicant&apos;s Name *
               <input
@@ -814,38 +860,38 @@ export function TrainingProgrammeApplicationPage({
                 className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-normal"
               />
             </label>
-            <div className="block text-xs font-semibold text-slate-700">
-              <span>Signature (Max 5 MB)</span>
-              <div className="mt-1.5 flex items-center gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-edu-50 px-3.5 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100">
-                  <Upload className="h-3.5 w-3.5" />
-                  {signature ? 'Replace Signature' : 'Upload Signature'}
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,.pdf"
-                    className="hidden"
-                    onChange={(e) => handleFileSelect(e.target.files?.[0] ?? null, 'signature')}
-                  />
-                </label>
-                {signature && (
-                  <span className="truncate text-[11px] font-medium text-emerald-700">
-                    ✓ {signature.fileName}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-          <div className="pt-2">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded-full bg-edu-600 px-6 py-3 text-xs font-semibold text-white shadow-sm hover:bg-edu-700 disabled:opacity-50"
-            >
-              {submitting ? 'Submitting Application…' : 'Submit Common Application'}
-            </button>
           </div>
         </section>
+
+        <PaymentUploadSection
+          sectionTitle="Application Fee Payment"
+          upiId={activeProgramme.upiId}
+          feeAmount={activeProgramme.feeAmount}
+          showUpload={activeProgramme.showPaymentUpload ?? true}
+          transactionRef={transactionRef}
+          onTransactionRefChange={setTransactionRef}
+          receipt={paymentReceipt}
+          onReceiptSelect={(file) => {
+            if (!file) return
+            if (file.size > 9 * 1024 * 1024) {
+              setError(`${file.name} exceeds 9 MB limit.`)
+              return
+            }
+            setPaymentReceipt({ fileName: file.name, fileSize: file.size, file })
+          }}
+        />
+
+        <div className="pt-2">
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded-full bg-edu-600 px-6 py-3 text-xs font-semibold text-white shadow-sm hover:bg-edu-700 disabled:opacity-50"
+          >
+            {submitting ? 'Submitting Application…' : 'Submit Common Application'}
+          </button>
+        </div>
       </form>
+      )}
     </div>
   )
 }

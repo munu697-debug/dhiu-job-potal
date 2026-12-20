@@ -131,11 +131,9 @@ export function InstitutionProfilePage() {
     if (rpcError) {
       setError(rpcError.message)
     } else {
-      setNotice(
-        institution
-          ? 'Institution profile updated.'
-          : 'Institution registered and submitted for DHIU administrator verification.',
-      )
+      if (institution) {
+        setNotice('Institution profile updated.')
+      }
       await loadInstitution()
     }
     setBusy(false)

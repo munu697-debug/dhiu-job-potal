@@ -293,9 +293,6 @@ export function AdminUsersPage() {
           <h1 className="mt-3 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
             User Management
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            View registered Hudawis, Degree &amp; PG students, institutions, and download full or individual reports.
-          </p>
         </div>
 
         {filtered.length > 0 && (

@@ -16,3 +16,11 @@ export const dashboardPath = (role: AccountRole) => ({
   institution: '/organisation/dashboard',
   admin: '/secure-admin/dashboard',
 })[role]
+
+export const verificationPath = (role: AccountRole) => ({
+  hudawi: '/hudawi/profile',
+  degree_student: '/student/profile',
+  pg_student: '/pg/profile',
+  institution: '/organisation/profile',
+  admin: '/secure-admin/dashboard',
+})[role]

@@ -434,9 +434,6 @@ export function AdminDashboardPage() {
                       <h2 className="font-display text-base font-bold text-slate-900">
                         Verification &amp; Opportunity Overview
                       </h2>
-                      <p className="text-xs text-slate-500">
-                        Platform verification and publication overview
-                      </p>
                     </div>
                     <div className="inline-flex items-center rounded-2xl bg-slate-100 p-1 text-xs font-semibold">
                       <button

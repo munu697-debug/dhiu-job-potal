@@ -89,7 +89,7 @@ export function AppRouter() {
               />
             }
           />
-          <Route element={<ProtectedRoute allowed={['hudawi', 'degree_student', 'pg_student', 'institution', 'admin']} />}>
+          <Route element={<ProtectedRoute allowed={['hudawi', 'degree_student', 'pg_student', 'institution', 'admin']} requireVerified />}>
           <Route
             path="/training-programme/apply"
             element={<TrainingProgrammeApplicationPage />}
@@ -150,35 +150,35 @@ export function AppRouter() {
         <Route element={<DashboardLayout />}>
           <Route element={<ProtectedRoute allowed={['hudawi']} />}><Route path="/hudawi/dashboard" element={<AccountPage title="Hudawi dashboard" />} /></Route>
           <Route element={<ProtectedRoute allowed={['hudawi']} />}><Route path="/hudawi/profile" element={<VerificationProfilePage />} /></Route>
-          <Route element={<ProtectedRoute allowed={['hudawi']} />}><Route path="/hudawi/cv" element={<HudawiProfileStudioPage />} /></Route>
-          <Route element={<ProtectedRoute allowed={['hudawi']} />}><Route path="/hudawi/jobs" element={<OpportunityDirectoryPage inDashboard opportunityType="job" title="Find Jobs" subtitle="Employment opportunities for verified Hudawi graduates." />} /></Route>
-          <Route element={<ProtectedRoute allowed={['hudawi']} />}><Route path="/hudawi/dora" element={<OpportunityDirectoryPage inDashboard opportunityType="dora" title="Programmes" subtitle="Training programmes for verified Hudawi and Zahrawiyya graduates." />} /></Route>
-          <Route element={<ProtectedRoute allowed={['hudawi']} />}><Route path="/hudawi/training/apply" element={<TrainingProgrammeApplicationPage />} /></Route>
-          <Route element={<ProtectedRoute allowed={['hudawi']} />}><Route path="/hudawi/applications" element={<MyApplicationsPage />} /></Route>
+          <Route element={<ProtectedRoute allowed={['hudawi']} requireVerified />}><Route path="/hudawi/cv" element={<HudawiProfileStudioPage />} /></Route>
+          <Route element={<ProtectedRoute allowed={['hudawi']} requireVerified />}><Route path="/hudawi/jobs" element={<OpportunityDirectoryPage inDashboard opportunityType="job" title="Find Jobs" subtitle="Employment opportunities for verified Hudawi graduates." />} /></Route>
+          <Route element={<ProtectedRoute allowed={['hudawi']} requireVerified />}><Route path="/hudawi/dora" element={<OpportunityDirectoryPage inDashboard opportunityType="dora" title="Programmes" subtitle="Training programmes for verified Hudawi and Zahrawiyya graduates." />} /></Route>
+          <Route element={<ProtectedRoute allowed={['hudawi']} requireVerified />}><Route path="/hudawi/training/apply" element={<TrainingProgrammeApplicationPage />} /></Route>
+          <Route element={<ProtectedRoute allowed={['hudawi']} requireVerified />}><Route path="/hudawi/applications" element={<MyApplicationsPage />} /></Route>
           <Route element={<ProtectedRoute allowed={['hudawi']} />}><Route path="/hudawi/notifications" element={<NotificationsPage />} /></Route>
           <Route element={<ProtectedRoute allowed={['degree_student']} />}><Route path="/student/dashboard" element={<AccountPage title="UG student dashboard" />} /></Route>
           <Route element={<ProtectedRoute allowed={['degree_student']} />}><Route path="/student/profile" element={<VerificationProfilePage />} /></Route>
-          <Route element={<ProtectedRoute allowed={['degree_student']} />}><Route path="/student/documents" element={<DocumentsPage title="Academic Documents" subtitle="Upload transcripts, certificates, and supporting documents for exchange applications." defaultType="certificate" />} /></Route>
-          <Route element={<ProtectedRoute allowed={['degree_student']} />}><Route path="/student/idsp" element={<IdspApplicationPage />} /></Route>
-          <Route element={<ProtectedRoute allowed={['degree_student']} />}><Route path="/student/exchange" element={<OpportunityDirectoryPage inDashboard opportunityType="exchange" title="Academic Exchange Programmes" subtitle="Partner university exchange tracks for verified DHIU UG students." />} /></Route>
-          <Route element={<ProtectedRoute allowed={['degree_student']} />}><Route path="/student/exchange/apply" element={<ExchangeApplicationPage />} /></Route>
-          <Route element={<ProtectedRoute allowed={['degree_student']} />}><Route path="/student/applications" element={<MyApplicationsPage />} /></Route>
+          <Route element={<ProtectedRoute allowed={['degree_student']} requireVerified />}><Route path="/student/documents" element={<DocumentsPage title="Academic Documents" subtitle="Upload transcripts, certificates, and supporting documents for exchange applications." defaultType="certificate" />} /></Route>
+          <Route element={<ProtectedRoute allowed={['degree_student']} requireVerified />}><Route path="/student/idsp" element={<IdspApplicationPage />} /></Route>
+          <Route element={<ProtectedRoute allowed={['degree_student']} requireVerified />}><Route path="/student/exchange" element={<OpportunityDirectoryPage inDashboard opportunityType="exchange" title="Academic Exchange Programmes" subtitle="Partner university exchange tracks for verified DHIU UG students." />} /></Route>
+          <Route element={<ProtectedRoute allowed={['degree_student']} requireVerified />}><Route path="/student/exchange/apply" element={<ExchangeApplicationPage />} /></Route>
+          <Route element={<ProtectedRoute allowed={['degree_student']} requireVerified />}><Route path="/student/applications" element={<MyApplicationsPage />} /></Route>
           <Route element={<ProtectedRoute allowed={['degree_student']} />}><Route path="/student/notifications" element={<NotificationsPage />} /></Route>
           <Route element={<ProtectedRoute allowed={['pg_student']} />}><Route path="/pg/dashboard" element={<AccountPage title="PG student dashboard" />} /></Route>
           <Route element={<ProtectedRoute allowed={['pg_student']} />}><Route path="/pg/profile" element={<VerificationProfilePage />} /></Route>
-          <Route element={<ProtectedRoute allowed={['pg_student']} />}><Route path="/pg/documents" element={<DocumentsPage title="CV & Certificates" subtitle="Upload and reuse your CVs, transcripts, and certificates across exchange applications." defaultType="cv" />} /></Route>
-          <Route element={<ProtectedRoute allowed={['pg_student']} />}><Route path="/pg/exchange/apply" element={<ExchangeApplicationPage />} /></Route>
-          <Route element={<ProtectedRoute allowed={['pg_student']} />}><Route path="/pg/dora" element={<OpportunityDirectoryPage inDashboard opportunityType="dora" title="DORA Programmes" subtitle="Dawa, Outreach & Research Advancement placements for verified PG students." />} /></Route>
-          <Route element={<ProtectedRoute allowed={['pg_student']} />}><Route path="/pg/exchange" element={<OpportunityDirectoryPage inDashboard opportunityType="exchange" title="Academic Exchange Programmes" subtitle="Partner university exchange tracks for verified PG students." />} /></Route>
-          <Route element={<ProtectedRoute allowed={['pg_student']} />}><Route path="/pg/internships" element={<OpportunityDirectoryPage inDashboard opportunityType="internship" title="PG Internships" subtitle="Research, editorial, and institutional internship placements for verified PG students." />} /></Route>
-          <Route element={<ProtectedRoute allowed={['pg_student']} />}><Route path="/pg/applications" element={<MyApplicationsPage />} /></Route>
+          <Route element={<ProtectedRoute allowed={['pg_student']} requireVerified />}><Route path="/pg/documents" element={<DocumentsPage title="CV & Certificates" subtitle="Upload and reuse your CVs, transcripts, and certificates across exchange applications." defaultType="cv" />} /></Route>
+          <Route element={<ProtectedRoute allowed={['pg_student']} requireVerified />}><Route path="/pg/exchange/apply" element={<ExchangeApplicationPage />} /></Route>
+          <Route element={<ProtectedRoute allowed={['pg_student']} requireVerified />}><Route path="/pg/dora" element={<OpportunityDirectoryPage inDashboard opportunityType="dora" title="DORA Programmes" subtitle="Dawa, Outreach & Research Advancement placements for verified PG students." />} /></Route>
+          <Route element={<ProtectedRoute allowed={['pg_student']} requireVerified />}><Route path="/pg/exchange" element={<OpportunityDirectoryPage inDashboard opportunityType="exchange" title="Academic Exchange Programmes" subtitle="Partner university exchange tracks for verified PG students." />} /></Route>
+          <Route element={<ProtectedRoute allowed={['pg_student']} requireVerified />}><Route path="/pg/internships" element={<OpportunityDirectoryPage inDashboard opportunityType="internship" title="PG Internships" subtitle="Research, editorial, and institutional internship placements for verified PG students." />} /></Route>
+          <Route element={<ProtectedRoute allowed={['pg_student']} requireVerified />}><Route path="/pg/applications" element={<MyApplicationsPage />} /></Route>
           <Route element={<ProtectedRoute allowed={['pg_student']} />}><Route path="/pg/notifications" element={<NotificationsPage />} /></Route>
           <Route element={<ProtectedRoute allowed={['institution']} />}><Route path="/organisation/dashboard" element={<InstitutionDashboardPage />} /></Route>
           <Route element={<ProtectedRoute allowed={['institution']} />}><Route path="/organisation/profile" element={<InstitutionProfilePage />} /></Route>
-          <Route element={<ProtectedRoute allowed={['institution']} />}><Route path="/organisation/opportunities" element={<InstitutionOpportunitiesPage />} /></Route>
-          <Route element={<ProtectedRoute allowed={['institution']} />}><Route path="/organisation/opportunities/create" element={<InstitutionOpportunityFormPage />} /></Route>
-          <Route element={<ProtectedRoute allowed={['institution']} />}><Route path="/organisation/opportunities/:id/edit" element={<InstitutionOpportunityFormPage />} /></Route>
-          <Route element={<ProtectedRoute allowed={['institution']} />}><Route path="/organisation/applications" element={<InstitutionApplicationsPage />} /></Route>
+          <Route element={<ProtectedRoute allowed={['institution']} requireVerified />}><Route path="/organisation/opportunities" element={<InstitutionOpportunitiesPage />} /></Route>
+          <Route element={<ProtectedRoute allowed={['institution']} requireVerified />}><Route path="/organisation/opportunities/create" element={<InstitutionOpportunityFormPage />} /></Route>
+          <Route element={<ProtectedRoute allowed={['institution']} requireVerified />}><Route path="/organisation/opportunities/:id/edit" element={<InstitutionOpportunityFormPage />} /></Route>
+          <Route element={<ProtectedRoute allowed={['institution']} requireVerified />}><Route path="/organisation/applications" element={<InstitutionApplicationsPage />} /></Route>
           <Route element={<ProtectedRoute allowed={['institution']} />}><Route path="/organisation/notifications" element={<NotificationsPage />} /></Route>
           <Route element={<ProtectedRoute allowed={['admin']} />}><Route path="/secure-admin/dashboard" element={<AdminDashboardPage />} /></Route>
           <Route element={<ProtectedRoute allowed={['admin']} />}><Route path="/secure-admin/verifications" element={<AdminVerificationsPage />} /></Route>

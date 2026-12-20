@@ -410,9 +410,6 @@ export function AdminInstitutionsPage() {
           <h1 className="mt-3 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
             Institution Management &amp; Verification
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Approve, reject, suspend, or reactivate registered institutions, and export full or individual reports.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

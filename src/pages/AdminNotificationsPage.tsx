@@ -85,9 +85,6 @@ export function AdminNotificationsPage() {
           <h1 className="mt-3 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
             Notification &amp; Email Delivery Logs
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Monitor Resend email outbox delivery status, provider message IDs, and retry failed deliveries.
-          </p>
         </div>
 
         <button

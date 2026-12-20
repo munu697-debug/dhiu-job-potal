@@ -334,9 +334,6 @@ export function AdminApplicationsPage() {
           <h1 className="mt-3 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
             Applications Overview
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Monitor platform-wide applications and download full or individual reports.
-          </p>
         </div>
 
         {visible.length > 0 && (

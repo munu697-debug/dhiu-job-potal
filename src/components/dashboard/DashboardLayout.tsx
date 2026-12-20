@@ -29,39 +29,41 @@ interface NavItem {
   label: string
   to: string
   icon: typeof Home
+  requiresVerification?: boolean
 }
 
 const ROLE_NAV: Record<AccountRole, NavItem[]> = {
   hudawi: [
     { label: 'Dashboard', to: '/hudawi/dashboard', icon: Home },
-    { label: 'Profile Studio', to: '/hudawi/cv', icon: FileCheck2 },
-    { label: 'Applications', to: '/hudawi/applications', icon: FileText },
-    { label: 'Find Jobs', to: '/hudawi/jobs', icon: Briefcase },
-    { label: 'Programmes', to: '/hudawi/dora', icon: Compass },
+    { label: 'Verification', to: '/hudawi/profile', icon: UserCheck },
+    { label: 'Profile Studio', to: '/hudawi/cv', icon: FileCheck2, requiresVerification: true },
+    { label: 'Applications', to: '/hudawi/applications', icon: FileText, requiresVerification: true },
+    { label: 'Find Jobs', to: '/hudawi/jobs', icon: Briefcase, requiresVerification: true },
+    { label: 'Programmes', to: '/hudawi/dora', icon: Compass, requiresVerification: true },
     { label: 'Notifications', to: '/hudawi/notifications', icon: Bell },
   ],
   degree_student: [
     { label: 'Dashboard', to: '/student/dashboard', icon: Home },
     { label: 'Verification', to: '/student/profile', icon: UserCheck },
-    { label: 'Applications', to: '/student/applications', icon: FileText },
-    { label: 'IDSP', to: '/student/idsp', icon: Compass },
-    { label: 'Academic Exchange', to: '/student/exchange', icon: Globe2 },
+    { label: 'Applications', to: '/student/applications', icon: FileText, requiresVerification: true },
+    { label: 'IDSP', to: '/student/idsp', icon: Compass, requiresVerification: true },
+    { label: 'Academic Exchange', to: '/student/exchange', icon: Globe2, requiresVerification: true },
     { label: 'Notifications', to: '/student/notifications', icon: Bell },
   ],
   pg_student: [
     { label: 'Dashboard', to: '/pg/dashboard', icon: Home },
     { label: 'Verification', to: '/pg/profile', icon: UserCheck },
-    { label: 'Applications', to: '/pg/applications', icon: FileText },
-    { label: 'Academic Exchange', to: '/pg/exchange', icon: Globe2 },
+    { label: 'Applications', to: '/pg/applications', icon: FileText, requiresVerification: true },
+    { label: 'Academic Exchange', to: '/pg/exchange', icon: Globe2, requiresVerification: true },
     { label: 'Notifications', to: '/pg/notifications', icon: Bell },
   ],
   institution: [
     { label: 'Dashboard', to: '/organisation/dashboard', icon: Home },
     { label: 'Profile', to: '/organisation/profile', icon: UserCheck },
-    { label: 'Opportunities', to: '/organisation/opportunities', icon: Briefcase },
-    { label: 'Applications', to: '/organisation/applications', icon: FileText },
+    { label: 'Opportunities', to: '/organisation/opportunities', icon: Briefcase, requiresVerification: true },
+    { label: 'Applications', to: '/organisation/applications', icon: FileText, requiresVerification: true },
     { label: 'Notifications', to: '/organisation/notifications', icon: Bell },
-    { label: 'Institutions', to: '/institutions', icon: Building2 },
+    { label: 'Institutions', to: '/institutions', icon: Building2, requiresVerification: true },
   ],
   admin: [
     { label: 'Dashboard', to: '/secure-admin/dashboard', icon: Home },
@@ -86,7 +88,12 @@ const ROLE_TITLES: Record<AccountRole, string> = {
 }
 
 export function DashboardLayout() {
-  const { session, profile, role } = useAuth()
+  const { session, profile, role, isZahrawiyya, verified } = useAuth()
+  const roleTitle = role
+    ? isZahrawiyya
+      ? 'Zahrawiyya Graduate'
+      : ROLE_TITLES[role]
+    : 'Dashboard'
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -122,7 +129,9 @@ export function DashboardLayout() {
     }
   }, [userId])
 
-  const navItems = role ? ROLE_NAV[role] : []
+  const navItems = role
+    ? ROLE_NAV[role].filter((item) => verified || !item.requiresVerification)
+    : []
   const initials = (profile?.full_name ?? 'DC')
     .split(' ')
     .filter(Boolean)
@@ -241,7 +250,7 @@ export function DashboardLayout() {
               <Menu className="h-5 w-5" />
             </button>
             <span className="font-display text-lg font-extrabold text-slate-900 sm:text-xl">
-              {role ? ROLE_TITLES[role] : 'Dashboard'}
+              {roleTitle}
             </span>
           </div>
 
@@ -277,7 +286,7 @@ export function DashboardLayout() {
                     {profile?.full_name ?? 'Member'}
                   </p>
                   <p className="text-[10px] font-medium text-slate-500">
-                    {role ? ROLE_TITLES[role] : ''}
+                    {role ? roleTitle : ''}
                   </p>
                 </div>
               </button>

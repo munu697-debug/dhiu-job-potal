@@ -6,6 +6,7 @@ import {
   DEFAULT_EXCHANGE_CONFIG,
   DEFAULT_IDSP_CONFIG,
   DEFAULT_INSTITUTION_CATEGORIES,
+  IDSP_DEFAULT_SEMESTERS,
   IDSP_DEPARTMENTS,
   IDSP_INSTITUTIONS,
   loadProgrammeConfig,
@@ -43,6 +44,10 @@ export function AdminSettingsPage() {
     InstitutionCategoryOption[]
   >(DEFAULT_INSTITUTION_CATEGORIES)
   const [departments, setDepartments] = useState<string[]>(IDSP_DEPARTMENTS)
+  const [campusDepartments, setCampusDepartments] = useState<Record<string, string[]>>({})
+  const [selectedCampus, setSelectedCampus] = useState<string>(IDSP_INSTITUTIONS[0] ?? '')
+  const [semesters, setSemesters] = useState<string[]>(IDSP_DEFAULT_SEMESTERS)
+  const [newSemester, setNewSemester] = useState('')
   const [newInstitute, setNewInstitute] = useState('')
   const [newCategoryLabel, setNewCategoryLabel] = useState('')
   const [newCategoryBase, setNewCategoryBase] = useState<InstitutionType>('institute')
@@ -101,6 +106,13 @@ export function AdminSettingsPage() {
         savedCategories.length > 0 ? savedCategories : DEFAULT_INSTITUTION_CATEGORIES,
       )
       setDepartments(mergedDept)
+      setCampusDepartments(idspRec.config.campusDepartments ?? {})
+      setSelectedCampus((prev) => (prev && mergedInst.includes(prev) ? prev : mergedInst[0] ?? ''))
+      setSemesters(
+        idspRec.config.semesters && idspRec.config.semesters.length > 0
+          ? idspRec.config.semesters
+          : IDSP_DEFAULT_SEMESTERS,
+      )
     })
     return () => {
       active = false
@@ -205,6 +217,25 @@ export function AdminSettingsPage() {
     setNewDepartment('')
   }
 
+  function toggleCampusDepartment(campus: string, dept: string) {
+    if (!campus) return
+    setCampusDepartments((prev) => {
+      const current = prev[campus] ?? []
+      const exists = current.includes(dept)
+      const next = exists ? current.filter((d) => d !== dept) : [...current, dept]
+      return { ...prev, [campus]: next }
+    })
+  }
+
+  function addSemester() {
+    const val = newSemester.trim()
+    if (!val) return
+    if (!semesters.some((s) => s.toLowerCase() === val.toLowerCase())) {
+      setSemesters((prev) => [...prev, val])
+    }
+    setNewSemester('')
+  }
+
   async function saveInstitutesAndDepartments() {
     setDirBusy(true)
     setDirError('')
@@ -216,6 +247,8 @@ export function AdminSettingsPage() {
         institutions: institutes,
         institutionCategories,
         departments,
+        campusDepartments,
+        semesters,
       },
     }
     const nextExchange: ProgrammeConfigRecord<ExchangeFormConfig> = {
@@ -237,7 +270,7 @@ export function AdminSettingsPage() {
       setDirError(err1 ?? err2 ?? 'Failed to save institutes and departments.')
     } else {
       setDirMessage(
-        'Institutes and departments saved. They are now active in IDSEP and Academic Exchange application forms.',
+        'Institutes and departments saved. They are now active in IDSEP, Academic Exchange, and Verification forms.',
       )
     }
     setDirBusy(false)
@@ -255,9 +288,6 @@ export function AdminSettingsPage() {
         <h1 className="mt-3 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
           Platform Settings
         </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Configure global DHIU Career Connect operational controls.
-        </p>
       </div>
 
       {loading ? (
@@ -408,14 +438,14 @@ export function AdminSettingsPage() {
             Institutes &amp; Departments (Applications)
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            Add or remove institutes/campuses and departments. Changes apply directly to IDSEP and Academic Exchange application forms.
+            Add or remove institutes/UG colleges and departments. Changes apply directly to IDSEP, Academic Exchange, and Verification forms.
           </p>
         </div>
 
         {/* Add Institute */}
         <div className="space-y-2.5">
           <p className="text-xs font-semibold text-slate-800">
-            Institutes / Campuses ({institutes.length})
+            UG Colleges / Institutes ({institutes.length})
           </p>
           <div className="flex gap-2">
             <input
@@ -428,7 +458,7 @@ export function AdminSettingsPage() {
                   addInstitute()
                 }
               }}
-              placeholder="Add new institute or campus..."
+              placeholder="Add new UG college, institute, or campus..."
               className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-edu-600 focus:outline-none"
             />
             <button
@@ -572,6 +602,139 @@ export function AdminSettingsPage() {
                 >
                   <X className="h-3 w-3" />
                 </button>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* Connect Departments to UG Campus (IDSEP) */}
+        <div className="space-y-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-slate-800">
+                Connect Departments to UG Campus (IDSEP)
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Select a UG college/campus and choose which departments are available there. Campuses with none selected fall back to all departments.
+              </p>
+            </div>
+            {selectedCampus && (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCampusDepartments((prev) => ({
+                      ...prev,
+                      [selectedCampus]: [...departments],
+                    }))
+                  }
+                  className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-edu-700 border border-slate-200 hover:bg-edu-50"
+                >
+                  Select all
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCampusDepartments((prev) => ({
+                      ...prev,
+                      [selectedCampus]: [],
+                    }))
+                  }
+                  className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-slate-600 border border-slate-200 hover:bg-slate-100"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+          </div>
+
+          <select
+            value={selectedCampus}
+            onChange={(e) => setSelectedCampus(e.target.value)}
+            aria-label="Select UG campus to connect departments"
+            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-800 focus:border-edu-600 focus:outline-none"
+          >
+            {institutes.map((inst) => {
+              const count = (campusDepartments[inst] ?? []).length
+              return (
+                <option key={inst} value={inst}>
+                  {inst} {count > 0 ? `(${count} selected)` : '(all departments)'}
+                </option>
+              )
+            })}
+          </select>
+
+          {selectedCampus && (
+            <div className="flex flex-wrap gap-2">
+              {departments.map((dept) => {
+                const active = (campusDepartments[selectedCampus] ?? []).includes(dept)
+                return (
+                  <button
+                    key={dept}
+                    type="button"
+                    onClick={() => toggleCampusDepartment(selectedCampus, dept)}
+                    aria-pressed={active}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      active
+                        ? 'border-edu-600 bg-edu-600 text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-edu-300 hover:bg-edu-50'
+                    }`}
+                  >
+                    {dept}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* IDSEP Current Semester Options */}
+        <div className="space-y-2.5">
+          <p className="text-xs font-semibold text-slate-800">
+            IDSEP Current Semester Options ({semesters.length})
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={newSemester}
+              onChange={(e) => setNewSemester(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  addSemester()
+                }
+              }}
+              placeholder="Add semester (e.g. 1st Semester, 3rd Semester)..."
+              className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-edu-600 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={addSemester}
+              className="inline-flex items-center gap-1 rounded-full bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-100 bg-slate-50/70 p-3">
+            {semesters.map((sem) => (
+              <span
+                key={sem}
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-700"
+              >
+                {sem}
+                {semesters.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSemesters((prev) => prev.filter((item) => item !== sem))
+                    }
+                    aria-label={`Remove ${sem}`}
+                    className="text-slate-400 hover:text-red-600"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
               </span>
             ))}
           </div>

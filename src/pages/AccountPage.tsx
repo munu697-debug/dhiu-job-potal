@@ -21,7 +21,7 @@ export function AccountRedirect() {
 }
 
 export function AccountPage({ title }: { title: string }) {
-  const { profile, role } = useAuth()
+  const { profile, role, isZahrawiyya } = useAuth()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [verification, setVerification] = useState<string | null>(null)
@@ -127,10 +127,10 @@ export function AccountPage({ title }: { title: string }) {
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-edu-50 px-3 py-1 text-xs font-semibold text-edu-700">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                {role?.replaceAll('_', ' ')}
+                {isZahrawiyya ? 'zahrawiyya' : role?.replaceAll('_', ' ')}
               </span>
               <h1 className="mt-3 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
-                {title}
+                {isZahrawiyya && title === 'Hudawi dashboard' ? 'Zahrawiyya dashboard' : title}
               </h1>
               <p className="mt-1 text-sm text-slate-600">
                 Welcome back, <strong className="text-slate-900">{profile?.full_name}</strong>

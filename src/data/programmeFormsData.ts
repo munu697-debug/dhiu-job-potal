@@ -81,6 +81,10 @@ export interface ExchangeFormConfig {
   duration: string
   eligibilityNote: string
   benefitsNote: string
+  circularText?: string
+  upiId?: string
+  feeAmount?: string
+  showPaymentUpload?: boolean
   universities: string[]
   institutions: string[]
   institutionCategories?: InstitutionCategoryOption[]
@@ -89,11 +93,17 @@ export interface ExchangeFormConfig {
   customDocuments?: CustomDocumentField[]
 }
 
+export const IDSP_DEFAULT_SEMESTERS: string[] = ['2nd Semester', '4th Semester']
+
 export interface IdspFormConfig {
   cycle: string
   openingDate: string
   closingDate: string
   circularUrl: string
+  circularText?: string
+  upiId?: string
+  feeAmount?: string
+  showPaymentUpload?: boolean
   departmentListUrl: string
   closedMessage: string
   requirePrevYearMarklist?: boolean
@@ -103,6 +113,8 @@ export interface IdspFormConfig {
   institutions?: string[]
   institutionCategories?: InstitutionCategoryOption[]
   departments?: string[]
+  campusDepartments?: Record<string, string[]>
+  semesters?: string[]
   customDocuments?: CustomDocumentField[]
 }
 
@@ -110,6 +122,10 @@ export interface TrainingProgrammeItem {
   id: string
   title: string
   instructions: string
+  circularText?: string
+  upiId?: string
+  feeAmount?: string
+  showPaymentUpload?: boolean
   intakeYear: number
   maxBatch: number
   isOpen: boolean
@@ -137,6 +153,10 @@ export const DEFAULT_EXCHANGE_CONFIG: ProgrammeConfigRecord<ExchangeFormConfig> 
     duration: '1 Semester',
     eligibilityNote: 'Open to eligible DHIU UG (Sem 2–5) and PG (Sem 2–3) students.',
     benefitsNote: 'As per OGEA & host university exchange circular.',
+    circularText: '',
+    upiId: '',
+    feeAmount: '',
+    showPaymentUpload: true,
     universities: [
       'International Islamic University Malaysia (IIUM), Malaysia',
       'Ankara University, Türkiye',
@@ -155,6 +175,10 @@ export const DEFAULT_IDSP_CONFIG: ProgrammeConfigRecord<IdspFormConfig> = {
     openingDate: '',
     closingDate: '',
     circularUrl: '',
+    circularText: '',
+    upiId: '',
+    feeAmount: '',
+    showPaymentUpload: true,
     departmentListUrl: '',
     closedMessage: 'IDSEP applications are currently closed by OGEA.',
     requirePrevYearMarklist: false,
@@ -164,6 +188,8 @@ export const DEFAULT_IDSP_CONFIG: ProgrammeConfigRecord<IdspFormConfig> = {
     institutions: IDSP_INSTITUTIONS,
     institutionCategories: DEFAULT_INSTITUTION_CATEGORIES,
     departments: IDSP_DEPARTMENTS,
+    campusDepartments: {},
+    semesters: IDSP_DEFAULT_SEMESTERS,
     customDocuments: [],
   },
 }

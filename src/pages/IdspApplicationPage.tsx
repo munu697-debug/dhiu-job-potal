@@ -6,6 +6,7 @@ import { useAuth } from '../features/auth/AuthContext'
 import { supabase } from '../lib/supabase/client'
 import {
   DEFAULT_IDSP_CONFIG,
+  IDSP_DEFAULT_SEMESTERS,
   IDSP_DEPARTMENTS,
   IDSP_INSTITUTIONS,
   loadProgrammeConfig,
@@ -13,6 +14,8 @@ import {
   type ProgrammeConfigRecord,
 } from '../data/programmeFormsData'
 import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
+import { CircularModalButton } from '../components/common/CircularModalButton'
+import { PaymentUploadSection, type PaymentReceiptFile } from '../components/common/PaymentUploadSection'
 
 interface UploadedMeta {
   fileName: string
@@ -62,6 +65,8 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
   const [lastSemMarklist, setLastSemMarklist] = useState<UploadedMeta | null>(null)
   const [sopFile, setSopFile] = useState<UploadedMeta | null>(null)
   const [customDocs, setCustomDocs] = useState<Record<string, UploadedMeta | null>>({})
+  const [transactionRef, setTransactionRef] = useState('')
+  const [paymentReceipt, setPaymentReceipt] = useState<PaymentReceiptFile | null>(null)
   const [selfDeclared, setSelfDeclared] = useState(false)
 
   const [submitting, setSubmitting] = useState(false)
@@ -71,6 +76,11 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
   useEffect(() => {
     void loadProgrammeConfig('idsp', DEFAULT_IDSP_CONFIG).then((rec) => {
       setCfgRecord(rec)
+      const sems =
+        rec.config.semesters && rec.config.semesters.length > 0
+          ? rec.config.semesters
+          : IDSP_DEFAULT_SEMESTERS
+      setCurrentSemester((prev) => (sems.includes(prev) ? prev : (sems[0] ?? '2nd Semester')))
       setLoadingCfg(false)
     })
   }, [])
@@ -83,6 +93,15 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
     cfgRecord.config.departments && cfgRecord.config.departments.length > 0
       ? cfgRecord.config.departments
       : IDSP_DEPARTMENTS
+  const availableSemesters =
+    cfgRecord.config.semesters && cfgRecord.config.semesters.length > 0
+      ? cfgRecord.config.semesters
+      : IDSP_DEFAULT_SEMESTERS
+  const mappedCampusDepts = homeInstitution
+    ? cfgRecord.config.campusDepartments?.[homeInstitution]
+    : undefined
+  const homeCampusDepartments =
+    mappedCampusDepts && mappedCampusDepts.length > 0 ? mappedCampusDepts : availableDepartments
 
   const motivationWords = useMemo(
     () => motivationText.trim().split(/\s+/).filter(Boolean).length,
@@ -168,6 +187,12 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
         setError(`Please upload required document: ${missingCustom.label}.`)
         return false
       }
+      const hasPayment = Boolean(cfgRecord.config.upiId?.trim() || cfgRecord.config.feeAmount?.trim())
+      const requireReceipt = hasPayment && (cfgRecord.config.showPaymentUpload ?? true)
+      if (requireReceipt && !paymentReceipt) {
+        setError('Please upload your payment receipt / screenshot.')
+        return false
+      }
       if (!sopFile || !selfDeclared) {
         setError('Statement of Purpose (SOP) PDF and Self-Declaration are required.')
         return false
@@ -229,6 +254,12 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
           { label: 'No Objection Certificate (NOC)', value: nocFile?.fileName ?? '—' },
           { label: 'Last Semester Marklist', value: lastSemMarklist?.fileName ?? '—' },
           { label: 'Statement of Purpose (SOP)', value: sopFile?.fileName ?? '—' },
+          ...(cfgRecord.config.upiId?.trim() || cfgRecord.config.feeAmount?.trim()
+            ? [
+                { label: 'Form Price / Fee', value: cfgRecord.config.feeAmount || '—' },
+                { label: 'Payment Receipt', value: paymentReceipt?.fileName ?? '—' },
+              ]
+            : []),
           ...(cfgRecord.config.customDocuments ?? []).map((d) => ({
             label: d.label,
             value: customDocs[d.id]?.fileName ?? '—',
@@ -271,6 +302,15 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
         allocationFlexibility,
       },
       documents: { nocFile, lastSemMarklist, sopFile, customDocs },
+      payment:
+        cfgRecord.config.upiId?.trim() || cfgRecord.config.feeAmount?.trim()
+          ? {
+              feeAmount: cfgRecord.config.feeAmount ?? '',
+              upiId: cfgRecord.config.upiId ?? '',
+              transactionRef,
+              receipt: paymentReceipt,
+            }
+          : null,
       selfDeclared,
     }
 
@@ -381,25 +421,53 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
       </div>
 
       {/* Progress Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-white px-5 py-3 shadow-2xs">
-        <span className="text-xs font-bold text-edu-700">
-          {step <= 5 ? `Section ${step} of 5` : 'Review & Final Submission'}
-        </span>
-        <div className="flex gap-1.5">
-          {[1, 2, 3, 4, 5, 6].map((n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => goToStep(n as 1 | 2 | 3 | 4 | 5 | 6)}
-              className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
-                step === n
-                  ? 'bg-edu-600 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {n <= 5 ? `Sec ${n}` : 'Review'}
-            </button>
-          ))}
+      {/* Modern Stepper */}
+      <div className="rounded-2xl border border-slate-100 bg-white p-3 shadow-2xs sm:p-4">
+        <div className="grid grid-cols-6 gap-1.5 sm:gap-2">
+          {[
+            { n: 1 as const, label: 'Guidelines' },
+            { n: 2 as const, label: 'Student' },
+            { n: 3 as const, label: 'Academic' },
+            { n: 4 as const, label: 'Preferences' },
+            { n: 5 as const, label: 'Documents' },
+            { n: 6 as const, label: 'Review' },
+          ].map(({ n, label }) => {
+            const active = step === n
+            const done = step > n
+            return (
+              <button
+                key={n}
+                type="button"
+                onClick={() => goToStep(n)}
+                className={`flex flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-center transition-all sm:flex-row sm:gap-2 sm:px-3 ${
+                  active
+                    ? 'bg-edu-600 text-white shadow-xs'
+                    : done
+                      ? 'bg-edu-50 text-edu-700 hover:bg-edu-100'
+                      : 'bg-slate-50 text-slate-500 hover:bg-slate-100'
+                }`}
+              >
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                    active
+                      ? 'bg-white/20 text-white'
+                      : done
+                        ? 'bg-edu-600 text-white'
+                        : 'bg-slate-200/80 text-slate-600'
+                  }`}
+                >
+                  {done ? '✓' : n}
+                </span>
+                <span className="truncate text-[10px] font-semibold sm:text-xs">{label}</span>
+              </button>
+            )
+          })}
+        </div>
+        <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-slate-100">
+          <div
+            className="h-full rounded-full bg-edu-600 transition-all duration-300"
+            style={{ width: `${(step / 6) * 100}%` }}
+          />
         </div>
       </div>
 
@@ -422,7 +490,16 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
             Section 1 – Programme Understanding and Acknowledgement
           </h2>
           <div className="flex flex-wrap gap-3">
-            {cfgRecord.config.circularUrl && (
+            <CircularModalButton
+              buttonLabel="IDSEP Circular"
+              title="IDSEP Circular"
+              text={cfgRecord.config.circularText}
+              requireAck
+              acknowledged={circularAgreed}
+              onAcknowledge={() => setCircularAgreed(true)}
+              ackLabel="I have read and understood the IDSEP Circular and agree to abide by all the rules, regulations, and conditions of the programme."
+            />
+            {!cfgRecord.config.circularText?.trim() && cfgRecord.config.circularUrl && (
               <a
                 href={cfgRecord.config.circularUrl}
                 target="_blank"
@@ -443,6 +520,19 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
               </a>
             )}
           </div>
+          <PaymentUploadSection
+            sectionTitle="Application Fee Payment"
+            upiId={cfgRecord.config.upiId}
+            feeAmount={cfgRecord.config.feeAmount}
+            showUpload={cfgRecord.config.showPaymentUpload ?? true}
+            transactionRef={transactionRef}
+            onTransactionRefChange={setTransactionRef}
+            receipt={paymentReceipt}
+            onReceiptSelect={(file) =>
+              pickFile(file, (meta) => setPaymentReceipt(meta), false)
+            }
+          />
+
           <label className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-700">
             <input
               type="checkbox"
@@ -527,7 +617,16 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
               Home Institution *
               <select
                 value={homeInstitution}
-                onChange={(e) => setHomeInstitution(e.target.value)}
+                onChange={(e) => {
+                  const nextInst = e.target.value
+                  setHomeInstitution(nextInst)
+                  const nextMapped = cfgRecord.config.campusDepartments?.[nextInst]
+                  const nextDepts =
+                    nextMapped && nextMapped.length > 0 ? nextMapped : availableDepartments
+                  if (department && !nextDepts.includes(department)) {
+                    setDepartment('')
+                  }
+                }}
                 className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
               >
                 <option value="">Select Home Institution</option>
@@ -546,7 +645,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                 className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
               >
                 <option value="">Select Department</option>
-                {availableDepartments.map((d) => (
+                {homeCampusDepartments.map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>
@@ -560,8 +659,11 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                 onChange={(e) => setCurrentSemester(e.target.value)}
                 className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
               >
-                <option value="2nd Semester">2nd Semester</option>
-                <option value="4th Semester">4th Semester</option>
+                {availableSemesters.map((sem) => (
+                  <option key={sem} value={sem}>
+                    {sem}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="block text-xs font-semibold text-slate-700">
@@ -862,6 +964,19 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
               regulations, and conditions of the programme. *
             </span>
           </label>
+
+          <PaymentUploadSection
+            sectionTitle="Application Fee Payment"
+            upiId={cfgRecord.config.upiId}
+            feeAmount={cfgRecord.config.feeAmount}
+            showUpload={cfgRecord.config.showPaymentUpload ?? true}
+            transactionRef={transactionRef}
+            onTransactionRefChange={setTransactionRef}
+            receipt={paymentReceipt}
+            onReceiptSelect={(file) =>
+              pickFile(file, (meta) => setPaymentReceipt(meta), false)
+            }
+          />
         </section>
       )}
 
@@ -885,6 +1000,12 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
             <p><strong>Preferred Dept:</strong> {preferredDept}</p>
             <p><strong>SOP PDF:</strong> {sopFile?.fileName ?? '—'}</p>
             <p><strong>Allocation Flexibility:</strong> {allocationFlexibility}</p>
+            {(cfgRecord.config.upiId?.trim() || cfgRecord.config.feeAmount?.trim()) && (
+              <>
+                <p><strong>Form Price:</strong> {cfgRecord.config.feeAmount || '—'}</p>
+                <p><strong>Payment Receipt:</strong> {paymentReceipt?.fileName ?? '—'}</p>
+              </>
+            )}
           </div>
         </section>
       )}

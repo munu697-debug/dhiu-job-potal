@@ -13,6 +13,7 @@ import {
   DEFAULT_IDSP_CONFIG,
   DEFAULT_TRAINING_CONFIG,
   getTrainingProgrammes,
+  IDSP_DEFAULT_SEMESTERS,
   loadProgrammeConfig,
   saveProgrammeConfig,
   type ExchangeFormConfig,
@@ -84,6 +85,7 @@ export function AdminOpportunitiesPage() {
   const [newQuestion, setNewQuestion] = useState('')
   const [newDocLabel, setNewDocLabel] = useState('')
   const [newIdspDocLabel, setNewIdspDocLabel] = useState('')
+  const [newIdspSemester, setNewIdspSemester] = useState('')
   const [newTrainingDocLabels, setNewTrainingDocLabels] = useState<Record<string, string>>({})
   const [idspCfg, setIdspCfg] = useState<ProgrammeConfigRecord<IdspFormConfig>>(DEFAULT_IDSP_CONFIG)
   const [trainingCfg, setTrainingCfg] = useState<ProgrammeConfigRecord<TrainingFormConfig>>(
@@ -296,9 +298,6 @@ export function AdminOpportunitiesPage() {
           <h1 className="mt-3 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
             Opportunity Approval &amp; Moderation
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Review submitted opportunities or directly publish Jobs, Academic Exchange, DORA, and Internships.
-          </p>
         </div>
 
         <button
@@ -322,7 +321,7 @@ export function AdminOpportunitiesPage() {
                 [
                   ['job', 'Job (Employment)'],
                   ['exchange', 'Academic Exchange'],
-                  ['idsp', 'IDSP'],
+                  ['idsp', 'IDSEP'],
                   ['training', 'Training Programme'],
                 ] as const
               ).map(([key, label]) => (
@@ -441,6 +440,53 @@ export function AdminOpportunitiesPage() {
                       setExchangeCfg((p) => ({ ...p, config: { ...p.config, eligibilityNote: e.target.value } }))
                     }
                     placeholder="Eligibility Conditions"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Form Price / Fee (₹)
+                  <input
+                    value={exchangeCfg.config.feeAmount ?? ''}
+                    onChange={(e) =>
+                      setExchangeCfg((p) => ({ ...p, config: { ...p.config, feeAmount: e.target.value } }))
+                    }
+                    placeholder="e.g. 500 (leave blank if free)"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">
+                  UPI Number / ID
+                  <input
+                    value={exchangeCfg.config.upiId ?? ''}
+                    onChange={(e) =>
+                      setExchangeCfg((p) => ({ ...p, config: { ...p.config, upiId: e.target.value } }))
+                    }
+                    placeholder="e.g. ogea@upi or 9876543210@ybl"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={exchangeCfg.config.showPaymentUpload ?? true}
+                    onChange={(e) =>
+                      setExchangeCfg((p) => ({
+                        ...p,
+                        config: { ...p.config, showPaymentUpload: e.target.checked },
+                      }))
+                    }
+                  />
+                  Show Payment Receipt Upload Document Section
+                </label>
+                <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">
+                  Academic Exchange Circular
+                  <textarea
+                    rows={3}
+                    value={exchangeCfg.config.circularText ?? ''}
+                    onChange={(e) =>
+                      setExchangeCfg((p) => ({ ...p, config: { ...p.config, circularText: e.target.value } }))
+                    }
+                    placeholder="Enter the circular / guidelines text for students to read in the Academic Exchange form..."
                     className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
                   />
                 </label>
@@ -797,11 +843,43 @@ export function AdminOpportunitiesPage() {
                   />
                 </label>
                 <label className="block text-xs font-semibold text-slate-700">
-                  IDSEP Circular URL
+                  Form Price / Fee (₹)
                   <input
-                    value={idspCfg.config.circularUrl}
-                    onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, circularUrl: e.target.value } }))}
-                    placeholder="IDSEP Circular URL"
+                    value={idspCfg.config.feeAmount ?? ''}
+                    onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, feeAmount: e.target.value } }))}
+                    placeholder="e.g. 200 (leave blank if free)"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">
+                  UPI Number / ID
+                  <input
+                    value={idspCfg.config.upiId ?? ''}
+                    onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, upiId: e.target.value } }))}
+                    placeholder="e.g. ogea@upi or 9876543210@ybl"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={idspCfg.config.showPaymentUpload ?? true}
+                    onChange={(e) =>
+                      setIdspCfg((p) => ({
+                        ...p,
+                        config: { ...p.config, showPaymentUpload: e.target.checked },
+                      }))
+                    }
+                  />
+                  Show Payment Receipt Upload Document Section
+                </label>
+                <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">
+                  IDSEP Circular
+                  <textarea
+                    rows={3}
+                    value={idspCfg.config.circularText ?? ''}
+                    onChange={(e) => setIdspCfg((p) => ({ ...p, config: { ...p.config, circularText: e.target.value } }))}
+                    placeholder="Enter the IDSEP circular text for students to read when applying..."
                     className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
                   />
                 </label>
@@ -823,6 +901,89 @@ export function AdminOpportunitiesPage() {
                     className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-normal"
                   />
                 </label>
+              </div>
+              <div className="space-y-2.5 rounded-2xl bg-slate-50 p-4">
+                <p className="text-xs font-bold text-slate-800">
+                  Current Semester Options (Section 3)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {(idspCfg.config.semesters && idspCfg.config.semesters.length > 0
+                    ? idspCfg.config.semesters
+                    : IDSP_DEFAULT_SEMESTERS
+                  ).map((sem, _, list) => (
+                    <span
+                      key={sem}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-700"
+                    >
+                      {sem}
+                      {list.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setIdspCfg((p) => ({
+                              ...p,
+                              config: {
+                                ...p.config,
+                                semesters: list.filter((item) => item !== sem),
+                              },
+                            }))
+                          }
+                          aria-label={`Remove ${sem}`}
+                          className="text-slate-400 hover:text-red-600"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    value={newIdspSemester}
+                    onChange={(e) => setNewIdspSemester(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        const val = newIdspSemester.trim()
+                        if (!val) return
+                        const current =
+                          idspCfg.config.semesters && idspCfg.config.semesters.length > 0
+                            ? idspCfg.config.semesters
+                            : IDSP_DEFAULT_SEMESTERS
+                        if (!current.some((s) => s.toLowerCase() === val.toLowerCase())) {
+                          setIdspCfg((p) => ({
+                            ...p,
+                            config: { ...p.config, semesters: [...current, val] },
+                          }))
+                        }
+                        setNewIdspSemester('')
+                      }
+                    }}
+                    placeholder="Add semester option (e.g. 1st Semester, 3rd Semester)..."
+                    className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const val = newIdspSemester.trim()
+                      if (!val) return
+                      const current =
+                        idspCfg.config.semesters && idspCfg.config.semesters.length > 0
+                          ? idspCfg.config.semesters
+                          : IDSP_DEFAULT_SEMESTERS
+                      if (!current.some((s) => s.toLowerCase() === val.toLowerCase())) {
+                        setIdspCfg((p) => ({
+                          ...p,
+                          config: { ...p.config, semesters: [...current, val] },
+                        }))
+                      }
+                      setNewIdspSemester('')
+                    }}
+                    className="rounded-full bg-edu-600 px-4 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Add Semester
+                  </button>
+                </div>
               </div>
               <div className="space-y-3 rounded-2xl bg-slate-50 p-4">
                 <p className="text-xs font-bold text-slate-800">
@@ -1104,6 +1265,49 @@ export function AdminOpportunitiesPage() {
                           rows={2}
                           value={prog.instructions}
                           onChange={(e) => updateItem(prog.id, { instructions: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-normal"
+                        />
+                      </label>
+
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Form Price / Fee (₹)
+                          <input
+                            value={prog.feeAmount ?? ''}
+                            onChange={(e) => updateItem(prog.id, { feeAmount: e.target.value })}
+                            placeholder="e.g. 500"
+                            className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal"
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold text-slate-700">
+                          UPI Number / ID
+                          <input
+                            value={prog.upiId ?? ''}
+                            onChange={(e) => updateItem(prog.id, { upiId: e.target.value })}
+                            placeholder="e.g. ogea@upi"
+                            className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal"
+                          />
+                        </label>
+                      </div>
+
+                      <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={prog.showPaymentUpload ?? true}
+                          onChange={(e) =>
+                            updateItem(prog.id, { showPaymentUpload: e.target.checked })
+                          }
+                        />
+                        Show Payment Receipt Upload Document Section
+                      </label>
+
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Programme Circular
+                        <textarea
+                          rows={3}
+                          value={prog.circularText ?? ''}
+                          onChange={(e) => updateItem(prog.id, { circularText: e.target.value })}
+                          placeholder="Enter circular details for applicants to read..."
                           className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-normal"
                         />
                       </label>

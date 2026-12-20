@@ -75,7 +75,7 @@ function fetchMyApplications(userId: string) {
 }
 
 export function MyApplicationsPage() {
-  const { session, role } = useAuth()
+  const { session, role, isZahrawiyya } = useAuth()
   const userId = session?.user.id
   const [items, setItems] = useState<ApplicantApplication[]>([])
   const [trainingItems, setTrainingItems] = useState<TrainingApplication[]>([])
@@ -153,9 +153,6 @@ export function MyApplicationsPage() {
           <h1 className="font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
             My Applications
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Track your submitted applications, interview schedules, and status history.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {role === 'hudawi' && (
@@ -163,7 +160,7 @@ export function MyApplicationsPage() {
               to="/hudawi/cv"
               className="rounded-full border border-edu-200 bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100"
             >
-              Hudawi Portfolio
+              {isZahrawiyya ? 'Zahrawiyya Portfolio' : 'Hudawi Portfolio'}
             </Link>
           )}
           <Link

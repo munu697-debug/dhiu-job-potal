@@ -116,9 +116,6 @@ export function AdminAuditLogsPage() {
         <h1 className="mt-3 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
           Activity &amp; Audit Logs
         </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Security and administrative activity history. Records are read-only.
-        </p>
       </div>
 
       {error && (

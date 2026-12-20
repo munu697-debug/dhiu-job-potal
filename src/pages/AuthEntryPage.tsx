@@ -1,44 +1,56 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Briefcase, Building2, Eye, EyeOff, GraduationCap, Plane } from 'lucide-react'
+import { Award, Briefcase, Building2, Eye, EyeOff, GraduationCap, Plane } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthContext'
 import { dashboardPath, type RegistrationRole } from '../features/auth/types'
 import { supabase } from '../lib/supabase/client'
 
+type RegistrationCardId = 'hudawi' | 'pg_student' | 'degree_student' | 'zaharawiya'
+type RegistrationSelection = RegistrationCardId | 'institution'
+
 const roles: {
-  id: RegistrationRole
+  id: RegistrationCardId
+  registrationRole: RegistrationRole
   label: string
   bannerText: string
   icon: typeof Briefcase
 }[] = [
   {
     id: 'hudawi',
+    registrationRole: 'hudawi',
     label: 'Hudawi',
     bannerText: 'As a Hudawi you get: Find and apply for jobs & DORA programmes.',
     icon: Briefcase,
   },
   {
     id: 'pg_student',
+    registrationRole: 'pg_student',
     label: 'PG student',
     bannerText: 'As a PG student you get: Apply for DORA, academic exchange & internships.',
     icon: GraduationCap,
   },
   {
     id: 'degree_student',
+    registrationRole: 'degree_student',
     label: 'UG',
     bannerText: 'As an IDSEP (Degree) student you get: Apply for Intra Departmental Student Exchange Programs.',
     icon: Plane,
   },
   {
-    id: 'institution',
-    label: 'Institution',
-    bannerText: 'As an Institution you get: Publish verified opportunities and manage applicants.',
-    icon: Building2,
+    id: 'zaharawiya',
+    registrationRole: 'hudawi',
+    label: 'Zahrawiyya',
+    bannerText: 'As a Zahrawiyya you get: Find and apply for jobs & DORA programmes.',
+    icon: Award,
   },
 ]
 
 export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
-  const [selectedRole, setSelectedRole] = useState<RegistrationRole>('hudawi')
+  const [selectedCard, setSelectedCard] = useState<RegistrationSelection>('hudawi')
+  const selectedRole: RegistrationRole =
+    selectedCard === 'institution'
+      ? 'institution'
+      : (roles.find((r) => r.id === selectedCard)?.registrationRole ?? 'hudawi')
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -74,7 +86,12 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
           password,
           options: {
             emailRedirectTo: `${window.location.origin}/auth/callback`,
-            data: { full_name: fullName, phone, registration_role: selectedRole },
+            data: {
+              full_name: fullName,
+              phone,
+              registration_role: selectedRole,
+              ...(selectedCard === 'zaharawiya' ? { programme: 'Zahrawiyya' } : {}),
+            },
           },
         })
         if (error) throw error
@@ -129,12 +146,12 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
                 type="button"
                 key={id}
                 onClick={() => {
-                  setSelectedRole(id)
+                  setSelectedCard(id)
                   setMessage('')
                 }}
-                aria-pressed={selectedRole === id}
+                aria-pressed={selectedCard === id}
                 className={`flex flex-col items-center justify-center gap-2 rounded-2xl border px-3 py-4 text-sm font-semibold transition-all ${
-                  selectedRole === id
+                  selectedCard === id
                     ? 'border-edu-600 bg-edu-600 text-white shadow-lg shadow-edu-600/20'
                     : 'border-slate-200/80 bg-white text-slate-800 shadow-2xs hover:border-edu-200 hover:bg-edu-50/40'
                 }`}
@@ -147,6 +164,24 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
         )}
 
         <div className="mt-6 rounded-3xl border border-slate-100 bg-white p-6 shadow-xl shadow-slate-200/50 sm:p-8">
+          {mode === 'register' && selectedCard === 'institution' && (
+            <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl border border-edu-100 bg-edu-50/60 px-4 py-2.5 text-xs text-slate-700">
+              <span className="flex items-center gap-2 font-semibold text-edu-700">
+                <Building2 className="h-4 w-4" />
+                Registering as an Institution
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCard('hudawi')
+                  setMessage('')
+                }}
+                className="font-semibold text-edu-600 hover:underline"
+              >
+                Switch back
+              </button>
+            </div>
+          )}
           <form className="space-y-4" onSubmit={submit}>
             {mode === 'register' ? (
               <>
@@ -293,6 +328,21 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
               {mode === 'login' ? 'Create an account' : 'Sign in'}
             </Link>
           </p>
+
+          {mode === 'register' && selectedCard !== 'institution' && (
+            <p className="mt-2.5 text-center text-xs text-slate-500">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCard('institution')
+                  setMessage('')
+                }}
+                className="font-medium text-edu-600 hover:underline"
+              >
+                Register as an institution
+              </button>
+            </p>
+          )}
         </div>
       </div>
     </div>
