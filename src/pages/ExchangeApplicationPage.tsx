@@ -1,7 +1,7 @@
 import { cleanupProgrammeFiles, uploadProgrammeFiles } from '../services/documents/programmeDocuments'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, Download, ShieldCheck, Upload } from 'lucide-react'
+import { CheckCircle2, Download, Upload } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthContext'
 import { supabase } from '../lib/supabase/client'
 import {
@@ -421,14 +421,6 @@ export function ExchangeApplicationPage() {
           )}
         </div>
       )}
-
-      <div className="flex items-start gap-3 rounded-2xl border border-edu-100 bg-edu-50/60 p-4 text-xs text-slate-700">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-edu-600" />
-        <p>
-          Complete all applicable fields accurately and upload clear, legible copies of the required
-          documents. Submission of an application does not guarantee selection.
-        </p>
-      </div>
 
       {!session?.user && (
         <p className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">

@@ -193,9 +193,6 @@ export function MyApplicationsPage() {
           <p className="mt-3 font-display text-base font-bold text-slate-900">
             No applications submitted yet
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Find an eligible published opportunity and apply online.
-          </p>
         </div>
       ) : (
         <div className="space-y-4">
