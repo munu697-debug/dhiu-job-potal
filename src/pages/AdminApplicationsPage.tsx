@@ -7,6 +7,7 @@ import { ExportButtons } from '../components/common/ExportButtons'
 import { ProgrammeApplicationModal, type ProgrammeModalData } from '../components/common/ProgrammeApplicationModal'
 import { buildProgrammeSections, getProgrammeDisplayTitle } from '../lib/utils/programmeApplicationSections'
 import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
+import { IDSP_DEPARTMENTS } from '../data/programmeFormsData'
 import type { ExportSection } from '../lib/utils/exportDetails'
 import { unifiedCvToExportSections } from '../lib/utils/unifiedCvExport'
 import { getUnifiedCvStorageKey } from '../lib/utils/unifiedCvPdf'
@@ -130,6 +131,135 @@ const TRAINING_STATUSES = [
   'selected',
   'not_selected',
 ] as const
+
+function getIdspAllocationOptions(
+  formData: unknown,
+  currentInstitution: string | null,
+  currentDepartment: string | null,
+): {
+  colleges: { value: string; label: string }[]
+  departments: { value: string; label: string }[]
+} {
+  const fd = (formData && typeof formData === 'object' ? formData : {}) as Record<string, unknown>
+  const pr = (fd.preferences && typeof fd.preferences === 'object' ? fd.preferences : {}) as Record<
+    string,
+    unknown
+  >
+  const ac = (fd.academic && typeof fd.academic === 'object' ? fd.academic : {}) as Record<
+    string,
+    unknown
+  >
+
+  const colleges: { value: string; label: string }[] = []
+  const seenColleges = new Set<string>()
+  const prefEntries: [string, unknown][] = [
+    ['1st Choice', pr.pref1],
+    ['2nd Choice', pr.pref2],
+    ['3rd Choice', pr.pref3],
+  ]
+  for (const [prefix, val] of prefEntries) {
+    if (typeof val === 'string' && val.trim() && !seenColleges.has(val)) {
+      seenColleges.add(val)
+      colleges.push({ value: val, label: `${prefix}: ${val}` })
+    }
+  }
+  if (currentInstitution && !seenColleges.has(currentInstitution)) {
+    colleges.push({ value: currentInstitution, label: currentInstitution })
+  }
+
+  const departments: { value: string; label: string }[] = []
+  const seenDepts = new Set<string>()
+  if (typeof pr.preferredDept === 'string' && pr.preferredDept.trim()) {
+    seenDepts.add(pr.preferredDept)
+    departments.push({
+      value: pr.preferredDept,
+      label: `Preferred: ${pr.preferredDept}`,
+    })
+  }
+  if (
+    typeof ac.department === 'string' &&
+    ac.department.trim() &&
+    !seenDepts.has(ac.department)
+  ) {
+    seenDepts.add(ac.department)
+    departments.push({
+      value: ac.department,
+      label: `Current Dept: ${ac.department}`,
+    })
+  }
+  for (const dept of IDSP_DEPARTMENTS) {
+    if (!seenDepts.has(dept)) {
+      seenDepts.add(dept)
+      departments.push({ value: dept, label: dept })
+    }
+  }
+  if (currentDepartment && !seenDepts.has(currentDepartment)) {
+    departments.push({ value: currentDepartment, label: currentDepartment })
+  }
+
+  return { colleges, departments }
+}
+
+function getStatusBadgeClass(status: string): string {
+  if (
+    status === 'approved' ||
+    status === 'accepted' ||
+    status === 'selected' ||
+    status === 'allocated' ||
+    status === 'documents_verified'
+  ) {
+    return 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80'
+  }
+  if (status === 'rejected' || status === 'not_selected') {
+    return 'bg-red-50 text-red-700 ring-1 ring-red-200/80'
+  }
+  if (
+    status === 'under_review' ||
+    status === 'shortlisted' ||
+    status === 'interview' ||
+    status === 'eligible_for_allocation'
+  ) {
+    return 'bg-sky-50 text-sky-700 ring-1 ring-sky-200/80'
+  }
+  if (status === 'waitlisted' || status === 'clarification_required' || status === 'pending') {
+    return 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/80'
+  }
+  return 'bg-edu-50 text-edu-700 ring-1 ring-edu-200/80'
+}
+
+function getProgrammeStatusButtonClass(status: string, isActive: boolean): string {
+  if (isActive) {
+    if (
+      status === 'approved' ||
+      status === 'selected' ||
+      status === 'allocated' ||
+      status === 'documents_verified'
+    ) {
+      return 'bg-emerald-600 text-white'
+    }
+    if (status === 'rejected' || status === 'not_selected') {
+      return 'bg-red-600 text-white'
+    }
+    if (
+      status === 'under_review' ||
+      status === 'shortlisted' ||
+      status === 'eligible_for_allocation'
+    ) {
+      return 'bg-sky-600 text-white'
+    }
+    if (status === 'waitlisted' || status === 'clarification_required' || status === 'pending') {
+      return 'bg-amber-600 text-white'
+    }
+    return 'bg-edu-600 text-white'
+  }
+  if (status === 'approved' || status === 'selected') {
+    return 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+  }
+  if (status === 'rejected' || status === 'not_selected') {
+    return 'border border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+  }
+  return 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+}
 
 const STATUSES = [
   'all',
@@ -315,24 +445,42 @@ export function AdminApplicationsPage() {
 
   async function updateProgField(id: string, patch: Partial<ProgrammeAdminRow>) {
     if (!supabase) return
+    setBusyId(id)
+    setError('')
+    setActionMessage('')
     const { error: upErr } = await supabase
       .from('programme_applications')
       .update(patch)
       .eq('id', id)
-    if (!upErr) {
+    if (upErr) {
+      setError(upErr.message)
+    } else {
       setProgItems((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+      if (patch.status) {
+        setActionMessage(`Application updated to ${patch.status.replaceAll('_', ' ')}.`)
+      }
     }
+    setBusyId(null)
   }
 
   async function updateTrainingField(id: string, patch: Partial<TrainingAppRow>) {
     if (!supabase) return
+    setBusyId(id)
+    setError('')
+    setActionMessage('')
     const { error: upErr } = await supabase
       .from('training_programme_applications')
       .update(patch)
       .eq('id', id)
-    if (!upErr) {
+    if (upErr) {
+      setError(upErr.message)
+    } else {
       setTrainingItems((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+      if (patch.status) {
+        setActionMessage(`Application updated to ${patch.status.replaceAll('_', ' ')}.`)
+      }
     }
+    setBusyId(null)
   }
 
   const exchangeItems = useMemo(
@@ -360,9 +508,12 @@ export function AdminApplicationsPage() {
           >
             ← Back to Admin Dashboard
           </Link>
-          <h1 className="mt-3 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
+          <h1 className="mt-2 font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
             Applications Overview
           </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Review, update statuses, and export applications across all programmes.
+          </p>
         </div>
 
         {visible.length > 0 && (
@@ -375,52 +526,50 @@ export function AdminApplicationsPage() {
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        <button
-          type="button"
-          onClick={() => setTab('opportunities')}
-          className={`rounded-full px-4 py-2 text-xs font-semibold ${
-            tab === 'opportunities'
-              ? 'bg-edu-600 text-white'
-              : 'bg-white text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          Opportunity Applications ({items.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('exchange')}
-          className={`rounded-full px-4 py-2 text-xs font-semibold ${
-            tab === 'exchange'
-              ? 'bg-edu-600 text-white'
-              : 'bg-white text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          Exchange ({exchangeItems.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('idsp')}
-          className={`rounded-full px-4 py-2 text-xs font-semibold ${
-            tab === 'idsp'
-              ? 'bg-edu-600 text-white'
-              : 'bg-white text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          IDSEP ({idspItems.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('training')}
-          className={`rounded-full px-4 py-2 text-xs font-semibold ${
-            tab === 'training'
-              ? 'bg-edu-600 text-white'
-              : 'bg-white text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          Morocco Training Programme ({trainingItems.length})
-        </button>
+      <div className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5">
+        {(
+          [
+            ['opportunities', 'Opportunity Applications', items.length],
+            ['exchange', 'Exchange', exchangeItems.length],
+            ['idsp', 'IDSEP', idspItems.length],
+            ['training', 'Morocco Training Programme', trainingItems.length],
+          ] as const
+        ).map(([key, label, count]) => {
+          const active = tab === key
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all ${
+                active
+                  ? 'bg-edu-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+              }`}
+            >
+              <span>{label}</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                  active ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-700'
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          )
+        })}
       </div>
+
+      {error && (
+        <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm text-red-800">
+          {error}
+        </p>
+      )}
+      {actionMessage && (
+        <p role="status" className="rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-800">
+          {actionMessage}
+        </p>
+      )}
 
       {tab === 'exchange' || tab === 'idsp' ? (
         progLoading ? (
@@ -432,24 +581,36 @@ export function AdminApplicationsPage() {
             No {tab === 'exchange' ? 'Exchange' : 'IDSEP'} applications submitted yet.
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-4">
             {activeProgItems.map((row) => (
-              <div
+              <article
                 key={row.id}
-                className="space-y-3 rounded-2xl border border-slate-100 bg-white p-5 shadow-xs"
+                className="space-y-4 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs transition-shadow hover:shadow-md"
               >
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <span className="rounded-full bg-edu-50 px-2.5 py-0.5 text-[11px] font-bold uppercase text-edu-700">
-                      {row.programme_type} · {row.reference_number}
-                    </span>
-                    <h3 className="mt-1.5 font-display text-base font-bold text-slate-900">
-                      {row.applicant_name}
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      {row.applicant_email} · {row.intake_label} ·{' '}
-                      {new Date(row.created_at).toLocaleDateString()}
-                    </p>
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="flex items-start gap-3.5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-edu-50 font-display text-sm font-bold uppercase text-edu-700">
+                      {row.applicant_name.slice(0, 2)}
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-edu-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-edu-700">
+                          {row.programme_type} · {row.reference_number}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${getStatusBadgeClass(row.status)}`}
+                        >
+                          {row.status.replaceAll('_', ' ')}
+                        </span>
+                      </div>
+                      <h3 className="mt-1.5 font-display text-lg font-bold text-slate-900">
+                        {row.applicant_name}
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        {row.applicant_email} · {row.intake_label} ·{' '}
+                        {new Date(row.created_at).toLocaleDateString()}
+                      </p>
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -469,7 +630,7 @@ export function AdminApplicationsPage() {
                           formData: row.form_data,
                         })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                     >
                       <Eye className="h-3.5 w-3.5 text-edu-600" />
                       View Full Form
@@ -489,54 +650,102 @@ export function AdminApplicationsPage() {
                           }),
                         )
                       }
-                      className="inline-flex items-center gap-1.5 rounded-full border border-edu-200 bg-edu-50 px-3 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-edu-200 bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700 transition-colors hover:bg-edu-100"
                     >
                       <FileDown className="h-3.5 w-3.5" />
                       Download PDF
                     </button>
-                    <select
-                      value={row.status}
-                      onChange={(e) => void updateProgField(row.id, { status: e.target.value })}
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold capitalize text-slate-700"
-                    >
-                      {PROGRAMME_ADMIN_STATUSES.map((st) => (
-                        <option key={st} value={st}>
-                          {st.replaceAll('_', ' ')}
-                        </option>
-                      ))}
-                    </select>
                   </div>
                 </div>
-                {row.programme_type === 'idsp' && (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <input
-                      defaultValue={row.allocated_institution ?? ''}
-                      onBlur={(e) =>
-                        void updateProgField(row.id, { allocated_institution: e.target.value || null })
-                      }
-                      placeholder="Approved / Allocated Host College (IDSP)"
-                      className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
-                    />
-                    <input
-                      defaultValue={row.allocated_department ?? ''}
-                      onBlur={(e) =>
-                        void updateProgField(row.id, { allocated_department: e.target.value || null })
-                      }
-                      placeholder="Approved / Allocated Department (IDSP)"
-                      className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
-                    />
+
+                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+                  <p className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Update Status
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PROGRAMME_ADMIN_STATUSES.map((st) => {
+                      const isActive = row.status === st
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          disabled={busyId === row.id || isActive}
+                          onClick={() => void updateProgField(row.id, { status: st })}
+                          className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition-all disabled:opacity-95 ${getProgrammeStatusButtonClass(st, isActive)}`}
+                        >
+                          {st.replaceAll('_', ' ')}
+                        </button>
+                      )
+                    })}
                   </div>
-                )}
-                <input
-                  defaultValue={row.internal_notes ?? ''}
-                  onBlur={(e) =>
-                    void updateProgField(row.id, { internal_notes: e.target.value || null })
-                  }
-                  placeholder="Decision reason / note (optional — visible to student)"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
-                />
+                </div>
+
+                {row.programme_type === 'idsp' &&
+                  (() => {
+                    const { colleges, departments } = getIdspAllocationOptions(
+                      row.form_data,
+                      row.allocated_institution,
+                      row.allocated_department,
+                    )
+                    return (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Host College (IDSP)
+                          <select
+                            value={row.allocated_institution ?? ''}
+                            disabled={busyId === row.id}
+                            onChange={(e) =>
+                              void updateProgField(row.id, {
+                                allocated_institution: e.target.value || null,
+                              })
+                            }
+                            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none focus:ring-2 focus:ring-edu-500/15 disabled:opacity-50"
+                          >
+                            <option value="">Select allocated host college…</option>
+                            {colleges.map((c) => (
+                              <option key={c.value} value={c.value}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Department (IDSP)
+                          <select
+                            value={row.allocated_department ?? ''}
+                            disabled={busyId === row.id}
+                            onChange={(e) =>
+                              void updateProgField(row.id, {
+                                allocated_department: e.target.value || null,
+                              })
+                            }
+                            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none focus:ring-2 focus:ring-edu-500/15 disabled:opacity-50"
+                          >
+                            <option value="">Select allocated department…</option>
+                            {departments.map((d) => (
+                              <option key={d.value} value={d.value}>
+                                {d.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    )
+                  })()}
+
+                <label className="block text-xs font-semibold text-slate-700">
+                  Decision Reason / Note
+                  <input
+                    defaultValue={row.internal_notes ?? ''}
+                    onBlur={(e) =>
+                      void updateProgField(row.id, { internal_notes: e.target.value || null })
+                    }
+                    placeholder="Optional note visible to student (saves automatically)..."
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none focus:ring-2 focus:ring-edu-500/15"
+                  />
+                </label>
                 <ProgrammeDocuments formData={row.form_data} />
-              </div>
+              </article>
             ))}
           </div>
         )
@@ -550,24 +759,36 @@ export function AdminApplicationsPage() {
             No Morocco Training Programme applications submitted yet.
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-4">
             {trainingItems.map((row) => (
-              <div
+              <article
                 key={row.id}
-                className="space-y-3 rounded-2xl border border-slate-100 bg-white p-5 shadow-xs"
+                className="space-y-4 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs transition-shadow hover:shadow-md"
               >
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <span className="rounded-full bg-edu-50 px-2.5 py-0.5 text-[11px] font-bold text-edu-700">
-                      {row.reference_number}
-                    </span>
-                    <h3 className="mt-1.5 font-display text-base font-bold text-slate-900">
-                      {row.applicant_name}
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      {row.applicant_email} · {row.dhiu_programme} · Intake {row.intake_year} ·{' '}
-                      {new Date(row.created_at).toLocaleDateString()}
-                    </p>
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="flex items-start gap-3.5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-edu-50 font-display text-sm font-bold uppercase text-edu-700">
+                      {row.applicant_name.slice(0, 2)}
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-edu-50 px-2.5 py-0.5 text-[11px] font-bold text-edu-700">
+                          {row.reference_number}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${getStatusBadgeClass(row.status)}`}
+                        >
+                          {row.status.replaceAll('_', ' ')}
+                        </span>
+                      </div>
+                      <h3 className="mt-1.5 font-display text-lg font-bold text-slate-900">
+                        {row.applicant_name}
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        {row.applicant_email} · {row.dhiu_programme} · Intake {row.intake_year} ·{' '}
+                        {new Date(row.created_at).toLocaleDateString()}
+                      </p>
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -585,7 +806,7 @@ export function AdminApplicationsPage() {
                           formData: row.form_data,
                         })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                     >
                       <Eye className="h-3.5 w-3.5 text-edu-600" />
                       View Full Form
@@ -603,34 +824,49 @@ export function AdminApplicationsPage() {
                           }),
                         )
                       }
-                      className="inline-flex items-center gap-1.5 rounded-full border border-edu-200 bg-edu-50 px-3 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-edu-200 bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700 transition-colors hover:bg-edu-100"
                     >
                       <FileDown className="h-3.5 w-3.5" />
                       Download PDF
                     </button>
-                    <select
-                      value={row.status}
-                      onChange={(e) => void updateTrainingField(row.id, { status: e.target.value })}
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold capitalize text-slate-700"
-                    >
-                      {TRAINING_STATUSES.map((st) => (
-                        <option key={st} value={st}>
-                          {st.replaceAll('_', ' ')}
-                        </option>
-                      ))}
-                    </select>
                   </div>
                 </div>
-                <input
-                  defaultValue={row.internal_notes ?? ''}
-                  onBlur={(e) =>
-                    void updateTrainingField(row.id, { internal_notes: e.target.value || null })
-                  }
-                  placeholder="Decision reason / note (optional — visible to student)"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
-                />
+
+                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+                  <p className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Update Status
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {TRAINING_STATUSES.map((st) => {
+                      const isActive = row.status === st
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          disabled={busyId === row.id || isActive}
+                          onClick={() => void updateTrainingField(row.id, { status: st })}
+                          className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition-all disabled:opacity-95 ${getProgrammeStatusButtonClass(st, isActive)}`}
+                        >
+                          {st.replaceAll('_', ' ')}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <label className="block text-xs font-semibold text-slate-700">
+                  Decision Reason / Note
+                  <input
+                    defaultValue={row.internal_notes ?? ''}
+                    onBlur={(e) =>
+                      void updateTrainingField(row.id, { internal_notes: e.target.value || null })
+                    }
+                    placeholder="Optional note visible to student (saves automatically)..."
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none focus:ring-2 focus:ring-edu-500/15"
+                  />
+                </label>
                 <ProgrammeDocuments formData={row.form_data} />
-              </div>
+              </article>
             ))}
           </div>
         )

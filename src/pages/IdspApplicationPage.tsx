@@ -14,6 +14,7 @@ import {
   type ProgrammeConfigRecord,
 } from '../data/programmeFormsData'
 import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
+import { buildProgrammeSections } from '../lib/utils/programmeApplicationSections'
 import { CircularModalButton } from '../components/common/CircularModalButton'
 import { FieldError, fieldErrorClass } from '../components/common/FieldError'
 import { PaymentUploadSection, type PaymentReceiptFile } from '../components/common/PaymentUploadSection'
@@ -88,6 +89,18 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [submittedRef, setSubmittedRef] = useState<string | null>(null)
+  const [existingApp, setExistingApp] = useState<{
+    id: string
+    reference_number: string
+    intake_label: string
+    status: string
+    allocated_institution: string | null
+    allocated_department: string | null
+    internal_notes: string | null
+    created_at: string
+    form_data: unknown
+  } | null>(null)
+  const [checkingExisting, setCheckingExisting] = useState(Boolean(!editId && !previewMode))
 
   useEffect(() => {
     void loadProgrammeConfig('idsp', DEFAULT_IDSP_CONFIG).then((rec) => {
@@ -100,6 +113,34 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
       setLoadingCfg(false)
     })
   }, [])
+
+  useEffect(() => {
+    if (previewMode || editId || !supabase || !session?.user) {
+      setCheckingExisting(false)
+      return
+    }
+    let active = true
+    void supabase
+      .from('programme_applications')
+      .select(
+        'id,reference_number,intake_label,status,allocated_institution,allocated_department,internal_notes,created_at,form_data',
+      )
+      .eq('programme_type', 'idsp')
+      .eq('applicant_id', session.user.id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!active) return
+        if (data) {
+          setExistingApp(data as typeof existingApp)
+        }
+        setCheckingExisting(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [editId, previewMode, session?.user])
 
   useEffect(() => {
     if (!editId || !supabase || !session?.user) return
@@ -443,10 +484,94 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
     setSubmitting(false)
   }
 
-  if (loadingCfg) {
+  if (loadingCfg || checkingExisting) {
     return (
       <div className="mx-auto max-w-4xl rounded-3xl border border-slate-100 bg-white p-8 text-sm text-slate-500">
         Loading IDSEP application…
+      </div>
+    )
+  }
+
+  if (existingApp) {
+    const canEdit = !['approved', 'selected', 'allocated', 'rejected'].includes(existingApp.status)
+    return (
+      <div className="mx-auto max-w-3xl space-y-6 rounded-3xl border border-slate-200/80 bg-white p-8 shadow-xs">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="mt-0.5 h-7 w-7 shrink-0 text-edu-600" />
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-edu-600">
+                IDSEP Application Submitted
+              </p>
+              <h1 className="mt-1 font-display text-2xl font-extrabold text-slate-900">
+                Reference: {existingApp.reference_number}
+              </h1>
+              <p className="mt-1 text-xs text-slate-500">
+                {existingApp.intake_label} · Submitted{' '}
+                {new Date(existingApp.created_at).toLocaleDateString()}
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full bg-edu-50 px-3.5 py-1 text-xs font-bold capitalize text-edu-700 ring-1 ring-edu-200/80">
+            {existingApp.status.replaceAll('_', ' ')}
+          </span>
+        </div>
+
+        {(existingApp.allocated_institution || existingApp.allocated_department) && (
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+            <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+              Allocated Host Institution &amp; Department
+            </p>
+            <p className="mt-1 font-semibold">
+              {existingApp.allocated_institution ?? '—'}
+              {existingApp.allocated_department ? ` · ${existingApp.allocated_department}` : ''}
+            </p>
+          </div>
+        )}
+
+        {existingApp.internal_notes && (
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
+            <p className="font-bold text-slate-900">Decision Note</p>
+            <p className="mt-1">{existingApp.internal_notes}</p>
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() =>
+              downloadProgrammeFormPdf(
+                `idsp-${existingApp.reference_number}`,
+                'Intra-Departmental Student Exchange Programme (IDSEP)',
+                existingApp.reference_number,
+                buildProgrammeSections('idsp', existingApp.form_data, {
+                  status: existingApp.status,
+                  allocatedInstitution: existingApp.allocated_institution,
+                  allocatedDepartment: existingApp.allocated_department,
+                  internalNotes: existingApp.internal_notes,
+                }),
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded-full bg-edu-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-edu-700"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Download Application PDF
+          </button>
+          {canEdit && (
+            <Link
+              to={`/student/idsp?edit=${existingApp.id}`}
+              className="rounded-full border border-edu-200 bg-edu-50 px-5 py-2.5 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+            >
+              Edit Application
+            </Link>
+          )}
+          <Link
+            to="/student/applications"
+            className="rounded-full border border-slate-200 px-5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            View My Applications
+          </Link>
+        </div>
       </div>
     )
   }
