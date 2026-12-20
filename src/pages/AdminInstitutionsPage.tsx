@@ -528,14 +528,11 @@ export function AdminInstitutionsPage() {
               </div>
             </form>
           ) : (
-            <div className={viewMode === 'grid' ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'space-y-4'}>
+            <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-edu-200 bg-edu-50/40 p-4">
                 <div>
                   <p className="text-xs font-semibold text-slate-800">
                     Upload an Excel (.xlsx, .xls) or CSV (.csv) file
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    Required columns: <span className="font-medium">name</span>, <span className="font-medium">official_email</span>. Optional: institution_type, phone, address, website, description.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -847,7 +844,7 @@ export function AdminInstitutionsPage() {
 
               <div className="mt-5 space-y-3 border-t border-slate-100 pt-4">
                 <label className="block text-xs font-semibold text-slate-700">
-                  Review / Suspension Note (required for Reject or Suspend)
+                  Review / Suspension Note
                   <textarea
                     rows={2}
                     maxLength={2000}

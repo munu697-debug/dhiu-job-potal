@@ -48,6 +48,7 @@ export function NotificationsPage() {
         item.id === id ? { ...item, read_at: new Date().toISOString() } : item,
       ),
     )
+    window.dispatchEvent(new CustomEvent('notifications-updated'))
   }
 
   async function markAllRead() {
@@ -55,6 +56,7 @@ export function NotificationsPage() {
     await supabase.rpc('mark_all_notifications_read')
     const now = new Date().toISOString()
     setItems((prev) => prev.map((item) => ({ ...item, read_at: item.read_at ?? now })))
+    window.dispatchEvent(new CustomEvent('notifications-updated'))
   }
 
   const unreadCount = items.filter((i) => !i.read_at).length

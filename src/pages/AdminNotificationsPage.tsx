@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Mail, RefreshCw } from 'lucide-react'
+import { Check, CheckCheck, Mail, RefreshCw } from 'lucide-react'
+import { useAuth } from '../features/auth/AuthContext'
 import { supabase } from '../lib/supabase/client'
 
 interface NotificationLogRow {
   id: string
+  recipient_id: string | null
   recipient_email: string | null
   event_type: string
   channel: 'email' | 'in_app'
@@ -15,9 +17,12 @@ interface NotificationLogRow {
   provider_message_id: string | null
   created_at: string
   sent_at: string | null
+  read_at: string | null
 }
 
 export function AdminNotificationsPage() {
+  const { session } = useAuth()
+  const userId = session?.user.id
   const [logs, setLogs] = useState<NotificationLogRow[]>([])
   const [channelFilter, setChannelFilter] = useState<'all' | 'email' | 'in_app'>('email')
   const [loading, setLoading] = useState(true)
@@ -32,7 +37,7 @@ export function AdminNotificationsPage() {
     const { data, error: fetchError } = await supabase
       .from('notifications')
       .select(
-        'id,recipient_email,event_type,channel,subject,delivery_status,attempts,last_error,provider_message_id,created_at,sent_at',
+        'id,recipient_id,recipient_email,event_type,channel,subject,delivery_status,attempts,last_error,provider_message_id,created_at,sent_at,read_at',
       )
       .order('created_at', { ascending: false })
       .limit(100)
@@ -45,6 +50,42 @@ export function AdminNotificationsPage() {
   useEffect(() => {
     void Promise.resolve().then(reload)
   }, [reload])
+
+  async function markRead(id: string) {
+    if (!supabase) return
+    const { error: rpcErr } = await supabase.rpc('mark_notification_read', {
+      p_notification_id: id,
+    })
+    if (rpcErr) {
+      setError(rpcErr.message)
+      return
+    }
+    const now = new Date().toISOString()
+    setLogs((prev) => prev.map((row) => (row.id === id ? { ...row, read_at: now } : row)))
+    window.dispatchEvent(new CustomEvent('notifications-updated'))
+  }
+
+  async function markAllRead() {
+    if (!supabase) return
+    const { error: rpcErr } = await supabase.rpc('mark_all_notifications_read')
+    if (rpcErr) {
+      setError(rpcErr.message)
+      return
+    }
+    const now = new Date().toISOString()
+    setLogs((prev) =>
+      prev.map((row) =>
+        row.channel === 'in_app' && row.recipient_id === userId && !row.read_at
+          ? { ...row, read_at: now }
+          : row,
+      ),
+    )
+    window.dispatchEvent(new CustomEvent('notifications-updated'))
+  }
+
+  const unreadCount = logs.filter(
+    (l) => l.channel === 'in_app' && l.recipient_id === userId && !l.read_at,
+  ).length
 
   async function processOutbox() {
     if (!supabase) return
@@ -87,15 +128,27 @@ export function AdminNotificationsPage() {
           </h1>
         </div>
 
-        <button
-          type="button"
-          disabled={retrying}
-          onClick={() => void processOutbox()}
-          className="inline-flex items-center gap-2 rounded-full bg-edu-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-edu-700 disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${retrying ? 'animate-spin' : ''}`} />
-          {retrying ? 'Processing…' : 'Process / Retry Outbox'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={() => void markAllRead()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <CheckCheck className="h-3.5 w-3.5 text-edu-600" />
+              Mark all as read ({unreadCount})
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={retrying}
+            onClick={() => void processOutbox()}
+            className="inline-flex items-center gap-2 rounded-full bg-edu-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-edu-700 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${retrying ? 'animate-spin' : ''}`} />
+            {retrying ? 'Processing…' : 'Process / Retry Outbox'}
+          </button>
+        </div>
       </div>
 
       <div className="flex gap-2">
@@ -178,11 +231,25 @@ export function AdminNotificationsPage() {
                   </td>
                   <td className="px-5 py-3.5 text-xs text-slate-600">{row.attempts}</td>
                   <td className="px-5 py-3.5 text-xs text-slate-500">
-                    {row.last_error
-                      ? row.last_error
-                      : row.provider_message_id
-                        ? `ID: ${row.provider_message_id}`
-                        : new Date(row.created_at).toLocaleString()}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        {row.last_error
+                          ? row.last_error
+                          : row.provider_message_id
+                            ? `ID: ${row.provider_message_id}`
+                            : new Date(row.created_at).toLocaleString()}
+                      </span>
+                      {row.channel === 'in_app' && row.recipient_id === userId && !row.read_at && (
+                        <button
+                          type="button"
+                          onClick={() => void markRead(row.id)}
+                          className="inline-flex items-center gap-1 rounded-full border border-edu-200 bg-edu-50 px-2.5 py-1 text-[11px] font-semibold text-edu-700 hover:bg-edu-100"
+                        >
+                          <Check className="h-3 w-3" />
+                          Mark read
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

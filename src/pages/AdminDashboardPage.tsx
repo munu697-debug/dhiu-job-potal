@@ -139,7 +139,9 @@ export function AdminDashboardPage() {
         instCountRes,
         recentRes,
         chartRecordsRes,
-        rolesRes,
+        hudawiCountRes,
+        degreeCountRes,
+        pgCountRes,
         opps,
         insts,
       ] = await Promise.all([
@@ -165,7 +167,18 @@ export function AdminDashboardPage() {
           .from('verification_records')
           .select('status,submitted_at')
           .gte('submitted_at', twoWeeksAgo.toISOString()),
-        client.from('user_roles').select('role'),
+        client
+          .from('user_roles')
+          .select('user_id', { count: 'exact', head: true })
+          .eq('role', 'hudawi'),
+        client
+          .from('user_roles')
+          .select('user_id', { count: 'exact', head: true })
+          .eq('role', 'degree_student'),
+        client
+          .from('user_roles')
+          .select('user_id', { count: 'exact', head: true })
+          .eq('role', 'pg_student'),
         fetchPublishedOpportunities({ limit: 2 }),
         fetchApprovedInstitutions(4),
       ])
@@ -181,11 +194,10 @@ export function AdminDashboardPage() {
       const rows = (recentRes.data ?? []) as RecentRecord[]
       setRecent(rows)
 
-      const roleRows = (rolesRes.data ?? []) as { role: string }[]
       setRoleCounts({
-        hudawi: roleRows.filter((r) => r.role === 'hudawi').length,
-        degree: roleRows.filter((r) => r.role === 'degree_student').length,
-        pg: roleRows.filter((r) => r.role === 'pg_student').length,
+        hudawi: hudawiCountRes.count ?? 0,
+        degree: degreeCountRes.count ?? 0,
+        pg: pgCountRes.count ?? 0,
       })
 
       const chartRows = (chartRecordsRes.data ?? []) as {

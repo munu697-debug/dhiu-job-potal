@@ -114,18 +114,24 @@ export function DashboardLayout() {
 
   useEffect(() => {
     if (!supabase || !userId) return
+    const client = supabase
     let active = true
-    void supabase
-      .from('notifications')
-      .select('id', { count: 'exact', head: true })
-      .eq('recipient_id', userId)
-      .eq('channel', 'in_app')
-      .is('read_at', null)
-      .then(({ count }) => {
-        if (active) setUnreadCount(count ?? 0)
-      })
+    function fetchUnread() {
+      void client
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .eq('recipient_id', userId)
+        .eq('channel', 'in_app')
+        .is('read_at', null)
+        .then(({ count }) => {
+          if (active) setUnreadCount(count ?? 0)
+        })
+    }
+    fetchUnread()
+    window.addEventListener('notifications-updated', fetchUnread)
     return () => {
       active = false
+      window.removeEventListener('notifications-updated', fetchUnread)
     }
   }, [userId])
 

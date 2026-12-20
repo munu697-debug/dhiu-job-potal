@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, Clock, Download, LayoutGrid, List, ShieldCheck, XCircle } from 'lucide-react'
+import { LayoutGrid, List } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import { openSignedDocument } from '../services/documents/documentService'
 import { ExportButtons } from '../components/common/ExportButtons'
@@ -303,30 +303,42 @@ export function AdminVerificationsPage() {
           {visible.map((item) => {
             const person = people[item.user_id]
             const identity = item.submitted_details
+            const displayName = person?.full_name ?? 'Account unavailable'
+            const initials = (person?.full_name || person?.email || 'U')
+              .split(/\s+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((p) => p[0])
+              .join('')
+              .toUpperCase()
+            const roleBadge =
+              item.verification_type === 'hudawi'
+                ? 'Hudawi Graduate'
+                : (ROLE_LABELS[item.verification_type] ?? item.verification_type)
+
             return (
               <article
                 key={item.id}
-                className="flex flex-col justify-between rounded-3xl border border-slate-100 bg-white p-6 shadow-xs"
+                className="flex flex-col justify-between rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs"
               >
                 <div>
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex items-start gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-edu-50 text-edu-600">
-                        <ShieldCheck className="h-5 w-5" />
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-edu-50 font-display text-sm font-bold uppercase text-edu-600">
+                        {initials}
                       </span>
                       <div className="min-w-0">
                         <h2 className="truncate font-display text-base font-bold text-slate-900">
-                          {person?.full_name ?? 'Account unavailable'}
+                          {displayName}
                         </h2>
                         <p className="truncate text-xs text-slate-500">
-                          {ROLE_LABELS[item.verification_type] ?? item.verification_type} ·{' '}
                           {person?.email ?? 'Unavailable'}
                         </p>
                       </div>
                     </div>
 
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
+                      className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold capitalize ${
                         item.status === 'approved'
                           ? 'bg-emerald-50 text-emerald-700'
                           : item.status === 'pending'
@@ -334,52 +346,47 @@ export function AdminVerificationsPage() {
                             : 'bg-red-50 text-red-700'
                       }`}
                     >
-                      {item.status === 'approved' ? (
-                        <CheckCircle2 className="h-3 w-3" />
-                      ) : item.status === 'pending' ? (
-                        <Clock className="h-3 w-3" />
-                      ) : (
-                        <XCircle className="h-3 w-3" />
-                      )}
                       {item.status}
                     </span>
                   </div>
 
-                  <dl className="mt-4 grid gap-2 rounded-2xl bg-slate-50 p-3.5 text-xs">
-                    <div className="flex justify-between gap-2">
-                      <dt className="font-semibold text-slate-500">Ad no / Roll no</dt>
-                      <dd className="font-semibold text-slate-900">
-                        {identity?.dhiu_id ?? 'Unavailable'}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <dt className="font-semibold text-slate-500">UG College</dt>
-                      <dd className="truncate text-slate-800">
-                        {identity?.programme ?? 'Unavailable'}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <dt className="font-semibold text-slate-500">
-                        {item.verification_type === 'hudawi' ? 'Graduation' : 'Dept / Year'}
-                      </dt>
-                      <dd className="text-slate-800">
-                        {item.verification_type === 'hudawi'
-                          ? identity?.graduation_year ?? '—'
-                          : `${identity?.department ?? ''} / ${identity?.academic_year ?? ''}`}
-                      </dd>
-                    </div>
+                  <div className="mt-3.5">
+                    <span className="inline-block rounded-full bg-edu-50 px-3 py-1 text-xs font-semibold text-edu-700">
+                      {roleBadge}
+                    </span>
+                  </div>
+
+                  <dl className="mt-4 grid grid-cols-[105px_1fr] gap-x-3 gap-y-2.5 text-xs">
+                    <dt className="text-slate-500">Ad no / Roll no</dt>
+                    <dd className="font-semibold text-slate-900">
+                      {identity?.dhiu_id ?? 'Unavailable'}
+                    </dd>
+
+                    <dt className="text-slate-500">UG College</dt>
+                    <dd className="font-semibold text-slate-900">
+                      {identity?.programme ?? 'Unavailable'}
+                    </dd>
+
+                    <dt className="text-slate-500">
+                      {item.verification_type === 'hudawi' ? 'Graduation' : 'Dept / Year'}
+                    </dt>
+                    <dd className="font-semibold text-slate-900">
+                      {item.verification_type === 'hudawi'
+                        ? identity?.graduation_year ?? '—'
+                        : `${identity?.department ?? ''} / ${identity?.academic_year ?? ''}`}
+                    </dd>
                   </dl>
 
                   {item.review_notes && (
-                    <p className="mt-3 text-xs text-slate-600">
+                    <p className="mt-3.5 text-xs text-slate-600">
                       <strong>Note:</strong> {item.review_notes}
                     </p>
                   )}
                 </div>
 
-                <div className="mt-4 space-y-3 border-t border-slate-100 pt-3">
+                <div className="mt-5 space-y-3 border-t border-slate-100 pt-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] text-slate-400">
+                    <span className="text-xs text-slate-500">
                       {new Date(item.submitted_at).toLocaleDateString()}
                     </span>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -420,10 +427,9 @@ export function AdminVerificationsPage() {
                             )
                           }
                           title={hudawiCvs[item.user_id].original_filename}
-                          className="inline-flex items-center gap-1 rounded-full border border-edu-200 bg-edu-50 px-2.5 py-1 text-[11px] font-semibold text-edu-700 hover:bg-edu-100"
+                          className="rounded-xl bg-edu-50 px-3 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100"
                         >
-                          <Download className="h-3 w-3" />
-                          <span>Uploaded CV</span>
+                          CV
                         </button>
                       )}
                     </div>

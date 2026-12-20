@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, Eye, FileDown, FileText } from 'lucide-react'
+import { Download, FileText } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import { openSignedDocument } from '../services/documents/documentService'
 import { ExportButtons } from '../components/common/ExportButtons'
@@ -62,6 +62,17 @@ interface ProgrammeAdminRow {
   created_at: string
 }
 
+function getDocumentBadgeStyle(filename: string): { ext: string; badgeClass: string } {
+  const ext = filename.split('.').pop()?.trim().toUpperCase() || 'FILE'
+  if (ext === 'PDF') {
+    return { ext, badgeClass: 'bg-red-50 text-red-600' }
+  }
+  if (ext === 'JPG' || ext === 'JPEG' || ext === 'PNG' || ext === 'WEBP') {
+    return { ext, badgeClass: 'bg-edu-50 text-edu-600' }
+  }
+  return { ext: ext.slice(0, 4), badgeClass: 'bg-slate-100 text-slate-600' }
+}
+
 function ProgrammeDocuments({ formData }: { formData: unknown }) {
   const [error, setError] = useState('')
   const { files, oldFiles } = useMemo(() => {
@@ -91,46 +102,80 @@ function ProgrammeDocuments({ formData }: { formData: unknown }) {
     collect(formData)
     return { files: collected, oldFiles: legacyCount }
   }, [formData])
-  return <div className="w-full space-y-2 border-t border-slate-100 pt-3">
-    <p className="text-xs font-semibold text-slate-700">Application documents</p>
-    {files.map((file) => <button key={file.id} type="button" className="mr-2 rounded-full border border-slate-200 px-3 py-1 text-xs text-edu-700" onClick={() => {
-      setError('')
-      void openSignedDocument(file.id).catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not open document.'))
-    }}><Download className="mr-1 inline h-3 w-3" />{file.name}</button>)}
-    {oldFiles > 0 && <p className="text-xs text-amber-700">Some files from this older application were not uploaded and must be requested again.</p>}
-    {files.length === 0 && oldFiles === 0 && <p className="text-xs text-slate-500">No documents attached.</p>}
-    {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
-  </div>
+  return (
+    <div className="w-full space-y-2.5 border-t border-slate-100 pt-4">
+      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+        DOCUMENTS ({files.length})
+      </p>
+      {files.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {files.map((file) => {
+            const { ext, badgeClass } = getDocumentBadgeStyle(file.name)
+            return (
+              <button
+                key={file.id}
+                type="button"
+                title={file.name}
+                onClick={() => {
+                  setError('')
+                  void openSignedDocument(file.id).catch((err: unknown) =>
+                    setError(err instanceof Error ? err.message : 'Could not open document.'),
+                  )
+                }}
+                className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-left transition-colors hover:border-edu-300 hover:bg-slate-50"
+              >
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold uppercase ${badgeClass}`}
+                >
+                  {ext}
+                </span>
+                <span className="truncate text-xs font-medium text-slate-700">{file.name}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {oldFiles > 0 && (
+        <p className="text-xs text-amber-700">
+          Some files from this older application were not uploaded and must be requested again.
+        </p>
+      )}
+      {files.length === 0 && oldFiles === 0 && (
+        <p className="text-xs text-slate-500">No documents attached.</p>
+      )}
+      {error && (
+        <p role="alert" className="text-xs text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
+  )
 }
 
-const PROGRAMME_ADMIN_STATUSES = [
-  'submitted',
-  'pending',
-  'under_review',
-  'waitlisted',
-  'approved',
-  'rejected',
-  'clarification_required',
-  'documents_verified',
-  'eligible_for_allocation',
-  'allocated',
-  'shortlisted',
-  'selected',
-  'not_selected',
+const PROGRAMME_STATUS_OPTIONS = [
+  { value: 'under_review', label: 'Under review' },
+  { value: 'shortlisted', label: 'Shortlist' },
+  { value: 'approved', label: 'Accept' },
+  { value: 'rejected', label: 'Reject' },
 ] as const
 
-const TRAINING_STATUSES = [
-  'submitted',
-  'pending',
-  'under_review',
-  'waitlisted',
-  'approved',
-  'rejected',
-  'clarification_required',
-  'shortlisted',
-  'selected',
-  'not_selected',
-] as const
+type ProgrammeStatusChoice = (typeof PROGRAMME_STATUS_OPTIONS)[number]['value']
+
+function getStatusDisplayLabel(status: string): string {
+  if (status === 'approved') return 'Accepted'
+  if (status === 'under_review') return 'Under review'
+  if (status === 'shortlisted') return 'Shortlisted'
+  if (status === 'rejected') return 'Rejected'
+  return status.replaceAll('_', ' ')
+}
+
+function formatAppliedDate(dateStr: string): string {
+  return new Date(dateStr).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+}
 
 function getIdspAllocationOptions(
   formData: unknown,
@@ -227,36 +272,18 @@ function getStatusBadgeClass(status: string): string {
   return 'bg-edu-50 text-edu-700 ring-1 ring-edu-200/80'
 }
 
-function getProgrammeStatusButtonClass(status: string, isActive: boolean): string {
+function getProgrammeStatusButtonClass(status: ProgrammeStatusChoice, isActive: boolean): string {
   if (isActive) {
-    if (
-      status === 'approved' ||
-      status === 'selected' ||
-      status === 'allocated' ||
-      status === 'documents_verified'
-    ) {
-      return 'bg-emerald-600 text-white'
+    if (status === 'approved') {
+      return 'border border-emerald-700 bg-emerald-700 text-white'
     }
-    if (status === 'rejected' || status === 'not_selected') {
-      return 'bg-red-600 text-white'
+    if (status === 'rejected') {
+      return 'border border-red-600 bg-red-600 text-white'
     }
-    if (
-      status === 'under_review' ||
-      status === 'shortlisted' ||
-      status === 'eligible_for_allocation'
-    ) {
-      return 'bg-sky-600 text-white'
-    }
-    if (status === 'waitlisted' || status === 'clarification_required' || status === 'pending') {
-      return 'bg-amber-600 text-white'
-    }
-    return 'bg-edu-600 text-white'
+    return 'border border-edu-600 bg-edu-600 text-white'
   }
-  if (status === 'approved' || status === 'selected') {
-    return 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-  }
-  if (status === 'rejected' || status === 'not_selected') {
-    return 'border border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+  if (status === 'rejected') {
+    return 'border border-red-200 bg-white text-red-600 hover:bg-red-50'
   }
   return 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
 }
@@ -311,6 +338,8 @@ export function AdminApplicationsPage() {
   const [trainingItems, setTrainingItems] = useState<TrainingAppRow[]>([])
   const [filter, setFilter] = useState<string>('all')
   const [notes, setNotes] = useState<Record<string, string>>({})
+  const [draftStatuses, setDraftStatuses] = useState<Record<string, string>>({})
+  const [draftNotes, setDraftNotes] = useState<Record<string, string>>({})
   const [interviewDates, setInterviewDates] = useState<Record<string, string>>({})
   const [busyId, setBusyId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -337,42 +366,45 @@ export function AdminApplicationsPage() {
       .then(async ({ data, error: fetchError }) => {
         if (fetchError) {
           setError(fetchError.message)
-        } else {
-          const rows = (data ?? []) as unknown as AdminAppRow[]
-          const applicantIds = Array.from(new Set(rows.map((r) => r.applicant_id).filter(Boolean)))
-          if (applicantIds.length > 0) {
-            const { data: hudawiDocs } = await client
-              .from('hudawi_profiles')
-              .select('user_id,dhiu_id,graduation_year,verification_status,unified_cv')
-              .in('user_id', applicantIds)
-            const cvMap = new Map(
-              (hudawiDocs ?? []).map((h) => [
-                h.user_id as string,
-                {
-                  cv: h.unified_cv as UnifiedCvProfile | null,
-                  meta: {
-                    dhiuId: (h.dhiu_id as string | null) ?? null,
-                    graduationYear: h.graduation_year ? String(h.graduation_year) : null,
-                    verified: h.verification_status === 'verified',
-                  },
-                },
-              ]),
-            )
-            setItems(
-              rows.map((r) => {
-                const entry = cvMap.get(r.applicant_id)
-                return {
-                  ...r,
-                  portfolio: entry?.cv ?? null,
-                  hudawiMeta: entry?.meta,
-                }
-              }),
-            )
-          } else {
-            setItems(rows)
-          }
+          setLoading(false)
+          return
         }
+        const rows = (data ?? []) as unknown as AdminAppRow[]
+        setItems(rows)
         setLoading(false)
+
+        const applicantIds = Array.from(new Set(rows.map((r) => r.applicant_id).filter(Boolean)))
+        if (applicantIds.length > 0) {
+          const { data: hudawiDocs } = await client
+            .from('hudawi_profiles')
+            .select('user_id,dhiu_id,graduation_year,verification_status,unified_cv')
+            .in('user_id', applicantIds)
+          const cvMap = new Map(
+            (hudawiDocs ?? []).map((h) => [
+              h.user_id as string,
+              {
+                cv: h.unified_cv as UnifiedCvProfile | null,
+                meta: {
+                  dhiuId: (h.dhiu_id as string | null) ?? null,
+                  graduationYear: h.graduation_year ? String(h.graduation_year) : null,
+                  verified: h.verification_status === 'verified',
+                },
+              },
+            ]),
+          )
+          setItems((prev) =>
+            prev.map((r) => {
+              const entry = cvMap.get(r.applicant_id)
+              return entry
+                ? {
+                    ...r,
+                    portfolio: entry.cv ?? null,
+                    hudawiMeta: entry.meta,
+                  }
+                : r
+            }),
+          )
+        }
       })
 
     const progPromise = client
@@ -457,10 +489,23 @@ export function AdminApplicationsPage() {
     } else {
       setProgItems((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
       if (patch.status) {
-        setActionMessage(`Application updated to ${patch.status.replaceAll('_', ' ')}.`)
+        setActionMessage(`Application updated to ${getStatusDisplayLabel(patch.status)}.`)
       }
     }
     setBusyId(null)
+  }
+
+  async function saveProgDecision(row: ProgrammeAdminRow) {
+    const nextStatus = draftStatuses[row.id] ?? row.status
+    const nextNote = (draftNotes[row.id] ?? row.internal_notes ?? '').trim()
+    if (nextStatus === 'rejected' && !nextNote) {
+      setError('Please write the reason for rejection before saving.')
+      return
+    }
+    await updateProgField(row.id, {
+      status: nextStatus,
+      internal_notes: nextNote || null,
+    })
   }
 
   async function updateTrainingField(id: string, patch: Partial<TrainingAppRow>) {
@@ -477,10 +522,23 @@ export function AdminApplicationsPage() {
     } else {
       setTrainingItems((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
       if (patch.status) {
-        setActionMessage(`Application updated to ${patch.status.replaceAll('_', ' ')}.`)
+        setActionMessage(`Application updated to ${getStatusDisplayLabel(patch.status)}.`)
       }
     }
     setBusyId(null)
+  }
+
+  async function saveTrainingDecision(row: TrainingAppRow) {
+    const nextStatus = draftStatuses[row.id] ?? row.status
+    const nextNote = (draftNotes[row.id] ?? row.internal_notes ?? '').trim()
+    if (nextStatus === 'rejected' && !nextNote) {
+      setError('Please write the reason for rejection before saving.')
+      return
+    }
+    await updateTrainingField(row.id, {
+      status: nextStatus,
+      internal_notes: nextNote || null,
+    })
   }
 
   const exchangeItems = useMemo(
@@ -498,6 +556,74 @@ export function AdminApplicationsPage() {
     [filter, items],
   )
 
+  function renderDecisionSection(
+    id: string,
+    currentStatus: string,
+    currentNotes: string | null,
+    onSave: () => Promise<void>,
+  ) {
+    const selectedStatus = draftStatuses[id] ?? currentStatus
+    const noteValue = draftNotes[id] ?? currentNotes ?? ''
+    const isBusy = busyId === id
+    return (
+      <div className="space-y-4 border-t border-slate-100 pt-4">
+        <div>
+          <p className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            UPDATE STATUS
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {PROGRAMME_STATUS_OPTIONS.map((opt) => {
+              const isActive = selectedStatus === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() =>
+                    setDraftStatuses((prev) => ({ ...prev, [id]: opt.value }))
+                  }
+                  className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-all disabled:opacity-60 ${getProgrammeStatusButtonClass(opt.value, isActive)}`}
+                >
+                  {opt.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <label className="block">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            REJECT REASON
+          </span>{' '}
+          <span className="text-[11px] font-normal text-slate-400">
+            (required when rejecting, shown to the student)
+          </span>
+          <textarea
+            rows={3}
+            value={noteValue}
+            disabled={isBusy}
+            onChange={(e) =>
+              setDraftNotes((prev) => ({ ...prev, [id]: e.target.value }))
+            }
+            placeholder="Write the reason for rejection"
+            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-normal text-slate-700 placeholder:text-slate-400 focus:border-edu-600 focus:outline-none focus:ring-2 focus:ring-edu-500/15 disabled:opacity-60"
+          />
+        </label>
+
+        <div className="flex justify-end">
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => void onSave()}
+            className="rounded-xl bg-edu-600 px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-edu-700 disabled:opacity-60"
+          >
+            {isBusy ? 'Saving…' : 'Save status'}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -511,12 +637,9 @@ export function AdminApplicationsPage() {
           <h1 className="mt-2 font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
             Applications Overview
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Review, update statuses, and export applications across all programmes.
-          </p>
         </div>
 
-        {visible.length > 0 && (
+        {tab === 'opportunities' && visible.length > 0 && (
           <ExportButtons
             filename="dhiu-applications-report"
             title="Applications Overview Report"
@@ -526,13 +649,13 @@ export function AdminApplicationsPage() {
         )}
       </div>
 
-      <div className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5">
+      <div className="inline-flex flex-wrap gap-1 rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-2xs">
         {(
           [
-            ['opportunities', 'Opportunity Applications', items.length],
+            ['opportunities', 'Opportunity', items.length],
             ['exchange', 'Exchange', exchangeItems.length],
             ['idsp', 'IDSEP', idspItems.length],
-            ['training', 'Morocco Training Programme', trainingItems.length],
+            ['training', 'Morocco Training', trainingItems.length],
           ] as const
         ).map(([key, label, count]) => {
           const active = tab === key
@@ -544,13 +667,13 @@ export function AdminApplicationsPage() {
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all ${
                 active
                   ? 'bg-edu-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
               }`}
             >
               <span>{label}</span>
               <span
                 className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                  active ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-700'
+                  active ? 'bg-white/25 text-white' : 'text-slate-500'
                 }`}
               >
                 {count}
@@ -585,30 +708,29 @@ export function AdminApplicationsPage() {
             {activeProgItems.map((row) => (
               <article
                 key={row.id}
-                className="space-y-4 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs transition-shadow hover:shadow-md"
+                className="space-y-5 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs"
               >
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="flex items-start gap-3.5">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-edu-50 font-display text-sm font-bold uppercase text-edu-700">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-edu-50 font-display text-sm font-bold uppercase text-edu-600">
                       {row.applicant_name.slice(0, 2)}
                     </div>
                     <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-edu-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-edu-700">
-                          {row.programme_type} · {row.reference_number}
-                        </span>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h3 className="font-display text-lg font-bold text-slate-900">
+                          {row.applicant_name}
+                        </h3>
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${getStatusBadgeClass(row.status)}`}
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusBadgeClass(row.status)}`}
                         >
-                          {row.status.replaceAll('_', ' ')}
+                          {getStatusDisplayLabel(row.status)}
                         </span>
                       </div>
-                      <h3 className="mt-1.5 font-display text-lg font-bold text-slate-900">
-                        {row.applicant_name}
-                      </h3>
-                      <p className="text-xs text-slate-500">
-                        {row.applicant_email} · {row.intake_label} ·{' '}
-                        {new Date(row.created_at).toLocaleDateString()}
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                        <span>{row.applicant_email}</span>
+                        <span>{row.intake_label}</span>
+                        <span>Applied {formatAppliedDate(row.created_at)}</span>
+                        <span className="font-semibold text-edu-600">{row.reference_number}</span>
                       </p>
                     </div>
                   </div>
@@ -630,10 +752,9 @@ export function AdminApplicationsPage() {
                           formData: row.form_data,
                         })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                      className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                     >
-                      <Eye className="h-3.5 w-3.5 text-edu-600" />
-                      View Full Form
+                      View full form
                     </button>
                     <button
                       type="button"
@@ -650,35 +771,16 @@ export function AdminApplicationsPage() {
                           }),
                         )
                       }
-                      className="inline-flex items-center gap-1.5 rounded-full border border-edu-200 bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700 transition-colors hover:bg-edu-100"
+                      className="rounded-xl bg-edu-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-edu-700"
                     >
-                      <FileDown className="h-3.5 w-3.5" />
                       Download PDF
                     </button>
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
-                  <p className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Update Status
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {PROGRAMME_ADMIN_STATUSES.map((st) => {
-                      const isActive = row.status === st
-                      return (
-                        <button
-                          key={st}
-                          type="button"
-                          disabled={busyId === row.id || isActive}
-                          onClick={() => void updateProgField(row.id, { status: st })}
-                          className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition-all disabled:opacity-95 ${getProgrammeStatusButtonClass(st, isActive)}`}
-                        >
-                          {st.replaceAll('_', ' ')}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
+                {renderDecisionSection(row.id, row.status, row.internal_notes, () =>
+                  saveProgDecision(row),
+                )}
 
                 {row.programme_type === 'idsp' &&
                   (() => {
@@ -688,9 +790,11 @@ export function AdminApplicationsPage() {
                       row.allocated_department,
                     )
                     return (
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <label className="block text-xs font-semibold text-slate-700">
-                          Host College (IDSP)
+                      <div className="grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
+                        <label className="block">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            HOST COLLEGE
+                          </span>
                           <select
                             value={row.allocated_institution ?? ''}
                             disabled={busyId === row.id}
@@ -699,9 +803,9 @@ export function AdminApplicationsPage() {
                                 allocated_institution: e.target.value || null,
                               })
                             }
-                            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none focus:ring-2 focus:ring-edu-500/15 disabled:opacity-50"
+                            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-normal text-slate-700 focus:border-edu-600 focus:outline-none focus:ring-2 focus:ring-edu-500/15 disabled:opacity-50"
                           >
-                            <option value="">Select allocated host college…</option>
+                            <option value="">Select host college</option>
                             {colleges.map((c) => (
                               <option key={c.value} value={c.value}>
                                 {c.label}
@@ -709,8 +813,10 @@ export function AdminApplicationsPage() {
                             ))}
                           </select>
                         </label>
-                        <label className="block text-xs font-semibold text-slate-700">
-                          Department (IDSP)
+                        <label className="block">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            DEPARTMENT
+                          </span>
                           <select
                             value={row.allocated_department ?? ''}
                             disabled={busyId === row.id}
@@ -719,9 +825,9 @@ export function AdminApplicationsPage() {
                                 allocated_department: e.target.value || null,
                               })
                             }
-                            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none focus:ring-2 focus:ring-edu-500/15 disabled:opacity-50"
+                            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-normal text-slate-700 focus:border-edu-600 focus:outline-none focus:ring-2 focus:ring-edu-500/15 disabled:opacity-50"
                           >
-                            <option value="">Select allocated department…</option>
+                            <option value="">Select department</option>
                             {departments.map((d) => (
                               <option key={d.value} value={d.value}>
                                 {d.label}
@@ -733,17 +839,6 @@ export function AdminApplicationsPage() {
                     )
                   })()}
 
-                <label className="block text-xs font-semibold text-slate-700">
-                  Decision Reason / Note
-                  <input
-                    defaultValue={row.internal_notes ?? ''}
-                    onBlur={(e) =>
-                      void updateProgField(row.id, { internal_notes: e.target.value || null })
-                    }
-                    placeholder="Optional note visible to student (saves automatically)..."
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none focus:ring-2 focus:ring-edu-500/15"
-                  />
-                </label>
                 <ProgrammeDocuments formData={row.form_data} />
               </article>
             ))}
@@ -763,30 +858,31 @@ export function AdminApplicationsPage() {
             {trainingItems.map((row) => (
               <article
                 key={row.id}
-                className="space-y-4 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs transition-shadow hover:shadow-md"
+                className="space-y-5 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs"
               >
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="flex items-start gap-3.5">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-edu-50 font-display text-sm font-bold uppercase text-edu-700">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-edu-50 font-display text-sm font-bold uppercase text-edu-600">
                       {row.applicant_name.slice(0, 2)}
                     </div>
                     <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-edu-50 px-2.5 py-0.5 text-[11px] font-bold text-edu-700">
-                          {row.reference_number}
-                        </span>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h3 className="font-display text-lg font-bold text-slate-900">
+                          {row.applicant_name}
+                        </h3>
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${getStatusBadgeClass(row.status)}`}
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusBadgeClass(row.status)}`}
                         >
-                          {row.status.replaceAll('_', ' ')}
+                          {getStatusDisplayLabel(row.status)}
                         </span>
                       </div>
-                      <h3 className="mt-1.5 font-display text-lg font-bold text-slate-900">
-                        {row.applicant_name}
-                      </h3>
-                      <p className="text-xs text-slate-500">
-                        {row.applicant_email} · {row.dhiu_programme} · Intake {row.intake_year} ·{' '}
-                        {new Date(row.created_at).toLocaleDateString()}
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                        <span>{row.applicant_email}</span>
+                        <span>
+                          {row.dhiu_programme} · Intake {row.intake_year}
+                        </span>
+                        <span>Applied {formatAppliedDate(row.created_at)}</span>
+                        <span className="font-semibold text-edu-600">{row.reference_number}</span>
                       </p>
                     </div>
                   </div>
@@ -806,10 +902,9 @@ export function AdminApplicationsPage() {
                           formData: row.form_data,
                         })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                      className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                     >
-                      <Eye className="h-3.5 w-3.5 text-edu-600" />
-                      View Full Form
+                      View full form
                     </button>
                     <button
                       type="button"
@@ -824,47 +919,17 @@ export function AdminApplicationsPage() {
                           }),
                         )
                       }
-                      className="inline-flex items-center gap-1.5 rounded-full border border-edu-200 bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700 transition-colors hover:bg-edu-100"
+                      className="rounded-xl bg-edu-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-edu-700"
                     >
-                      <FileDown className="h-3.5 w-3.5" />
                       Download PDF
                     </button>
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
-                  <p className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Update Status
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {TRAINING_STATUSES.map((st) => {
-                      const isActive = row.status === st
-                      return (
-                        <button
-                          key={st}
-                          type="button"
-                          disabled={busyId === row.id || isActive}
-                          onClick={() => void updateTrainingField(row.id, { status: st })}
-                          className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition-all disabled:opacity-95 ${getProgrammeStatusButtonClass(st, isActive)}`}
-                        >
-                          {st.replaceAll('_', ' ')}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
+                {renderDecisionSection(row.id, row.status, row.internal_notes, () =>
+                  saveTrainingDecision(row),
+                )}
 
-                <label className="block text-xs font-semibold text-slate-700">
-                  Decision Reason / Note
-                  <input
-                    defaultValue={row.internal_notes ?? ''}
-                    onBlur={(e) =>
-                      void updateTrainingField(row.id, { internal_notes: e.target.value || null })
-                    }
-                    placeholder="Optional note visible to student (saves automatically)..."
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none focus:ring-2 focus:ring-edu-500/15"
-                  />
-                </label>
                 <ProgrammeDocuments formData={row.form_data} />
               </article>
             ))}
