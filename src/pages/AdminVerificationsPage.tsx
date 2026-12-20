@@ -94,8 +94,8 @@ export function AdminVerificationsPage() {
         hudawiIds.length
           ? supabase
               .from('documents')
-              .select('id,user_id,original_filename')
-              .in('user_id', hudawiIds)
+              .select('id,owner_id,original_filename')
+              .in('owner_id', hudawiIds)
               .eq('document_type', 'cv')
               .eq('upload_status', 'uploaded')
               .order('created_at', { ascending: false })
@@ -116,7 +116,7 @@ export function AdminVerificationsPage() {
       )
       const cvMap: Record<string, UploadedCvDoc> = {}
       for (const doc of cvDocsRes.data ?? []) {
-        const uid = doc.user_id as string
+        const uid = doc.owner_id as string
         if (!cvMap[uid]) {
           cvMap[uid] = {
             id: doc.id as string,

@@ -114,8 +114,8 @@ export function InstitutionApplicationsPage() {
             .in('user_id', applicantIds),
           supabase
             .from('documents')
-            .select('id,user_id,original_filename')
-            .in('user_id', applicantIds)
+            .select('id,owner_id,original_filename')
+            .in('owner_id', applicantIds)
             .eq('document_type', 'cv')
             .eq('upload_status', 'uploaded')
             .order('created_at', { ascending: false }),
@@ -137,7 +137,7 @@ export function InstitutionApplicationsPage() {
         )
         const uploadedCvMap = new Map<string, { id: string; original_filename: string }>()
         for (const doc of cvDocs ?? []) {
-          const uid = doc.user_id as string
+          const uid = doc.owner_id as string
           if (!uploadedCvMap.has(uid)) {
             uploadedCvMap.set(uid, {
               id: doc.id as string,

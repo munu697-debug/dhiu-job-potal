@@ -192,10 +192,9 @@ export function HudawiProfileStudioPage() {
     setCv(updated)
     localStorage.setItem(storageKey, JSON.stringify(updated))
     if (supabase && session?.user.id) {
-      void supabase
-        .from('hudawi_profiles')
-        .update({ unified_cv: updated })
-        .eq('user_id', session.user.id)
+      void supabase.rpc('save_hudawi_unified_cv', {
+        p_unified_cv: updated,
+      })
     }
     setSavedNotice('Unified CV Profile saved.')
     window.setTimeout(() => setSavedNotice(''), 3000)
@@ -251,6 +250,10 @@ export function HudawiProfileStudioPage() {
       setVerifyError(rpcError.message)
     } else {
       setVerificationStatus('pending')
+      setVerifyMessage('Verification submitted for admin review.')
+      void supabase.rpc('save_hudawi_unified_cv', {
+        p_unified_cv: cv,
+      })
     }
     setVerifying(false)
   }
