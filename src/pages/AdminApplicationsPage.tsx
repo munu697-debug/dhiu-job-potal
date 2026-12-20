@@ -954,17 +954,6 @@ export function AdminApplicationsPage() {
         ))}
       </div>
 
-      {error && (
-        <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm text-red-800">
-          {error}
-        </p>
-      )}
-      {actionMessage && (
-        <p role="status" className="rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-800">
-          {actionMessage}
-        </p>
-      )}
-
       {loading ? (
         <div className="rounded-3xl border border-slate-100 bg-white p-8 text-sm text-slate-500">
           Loading applications…
