@@ -13,8 +13,8 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react'
-import graduateImg from '../assets/dhiu-graduate.png'
-import howItWorkImg from '../assets/how-it-work.png'
+import graduateImg from '../assets/dhiu-graduate.webp'
+import howItWorkImg from '../assets/how-it-work.webp'
 import { ScrollReveal } from '../components/common/ScrollReveal'
 import { OpportunityCard } from '../components/opportunities/OpportunityCard'
 import {
