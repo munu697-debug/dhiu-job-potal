@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase/client'
 import { openSignedDocument } from '../services/documents/documentService'
 import { ExportButtons } from '../components/common/ExportButtons'
 import type { ExportSection } from '../lib/utils/exportDetails'
+import { getApplicationStatusBadgeClass } from '../lib/utils/applicationStatus'
 import { unifiedCvToExportSections } from '../lib/utils/unifiedCvExport'
 import { getUnifiedCvStorageKey } from '../lib/utils/unifiedCvPdf'
 import type { UnifiedCvProfile } from '../types/unifiedCv'
@@ -312,7 +313,9 @@ export function InstitutionApplicationsPage() {
                         Uploaded CV
                       </button>
                     )}
-                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold capitalize text-slate-800">
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${getApplicationStatusBadgeClass(app.status)}`}
+                  >
                     {app.status.replace('_', ' ')}
                   </span>
                 </div>

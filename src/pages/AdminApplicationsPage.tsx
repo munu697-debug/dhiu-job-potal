@@ -7,6 +7,7 @@ import { ExportButtons } from '../components/common/ExportButtons'
 import { ProgrammeApplicationModal, type ProgrammeModalData } from '../components/common/ProgrammeApplicationModal'
 import { buildProgrammeSections, getProgrammeDisplayTitle } from '../lib/utils/programmeApplicationSections'
 import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
+import { getApplicationStatusBadgeClass } from '../lib/utils/applicationStatus'
 import { IDSP_DEPARTMENTS } from '../data/programmeFormsData'
 import {
   downloadPdfReport,
@@ -252,33 +253,6 @@ function getIdspAllocationOptions(
   }
 
   return { colleges, departments }
-}
-
-function getStatusBadgeClass(status: string): string {
-  if (
-    status === 'approved' ||
-    status === 'accepted' ||
-    status === 'selected' ||
-    status === 'allocated' ||
-    status === 'documents_verified'
-  ) {
-    return 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80'
-  }
-  if (status === 'rejected' || status === 'not_selected') {
-    return 'bg-red-50 text-red-700 ring-1 ring-red-200/80'
-  }
-  if (
-    status === 'under_review' ||
-    status === 'shortlisted' ||
-    status === 'interview' ||
-    status === 'eligible_for_allocation'
-  ) {
-    return 'bg-sky-50 text-sky-700 ring-1 ring-sky-200/80'
-  }
-  if (status === 'waitlisted' || status === 'clarification_required' || status === 'pending') {
-    return 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/80'
-  }
-  return 'bg-edu-50 text-edu-700 ring-1 ring-edu-200/80'
 }
 
 function getProgrammeStatusButtonClass(status: ProgrammeStatusChoice, isActive: boolean): string {
@@ -754,7 +728,7 @@ export function AdminApplicationsPage() {
                           {row.applicant_name}
                         </h3>
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusBadgeClass(row.status)}`}
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getApplicationStatusBadgeClass(row.status)}`}
                         >
                           {getStatusDisplayLabel(row.status)}
                         </span>
@@ -904,7 +878,7 @@ export function AdminApplicationsPage() {
                           {row.applicant_name}
                         </h3>
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusBadgeClass(row.status)}`}
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getApplicationStatusBadgeClass(row.status)}`}
                         >
                           {getStatusDisplayLabel(row.status)}
                         </span>
@@ -1023,7 +997,9 @@ export function AdminApplicationsPage() {
                 </div>
 
                 <div className="relative flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold capitalize text-slate-700">
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${getApplicationStatusBadgeClass(row.status)}`}
+                  >
                     {row.status.replace('_', ' ')}
                   </span>
                   <button
