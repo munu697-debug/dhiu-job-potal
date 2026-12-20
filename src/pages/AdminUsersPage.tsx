@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Clock, MoreVertical, Search, ShieldAlert, Trash2, UserCheck, Users } from 'lucide-react'
+import { Clock, Download, MoreVertical, Search, ShieldAlert, Trash2, UserCheck, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import { useAuth } from '../features/auth/AuthContext'
+import { openSignedDocument } from '../services/documents/documentService'
 import { ConfirmDeleteModal } from '../components/common/ConfirmDeleteModal'
 import { ExportButtons } from '../components/common/ExportButtons'
 import { StatRingCard } from '../components/dashboard/StatRingCard'
@@ -24,6 +25,7 @@ interface AdminUserRow {
   academic_detail?: string
   verification_status?: string
   unified_cv?: UnifiedCvProfile | null
+  uploaded_cv?: { id: string; original_filename: string } | null
 }
 
 const ROLE_DISPLAY: Record<string, string> = {
@@ -61,7 +63,7 @@ function userToSections(user: AdminUserRow): ExportSection[] {
       { label: 'Verification Status', value: user.verification_status ?? 'pending' },
     )
   }
-  let portfolio = user.unified_cv ?? null
+  let portfolio = user.role === 'hudawi' ? (user.unified_cv ?? null) : null
   if (!portfolio && user.role === 'hudawi') {
     try {
       const raw = localStorage.getItem(getUnifiedCvStorageKey(user.id))
@@ -75,7 +77,7 @@ function userToSections(user: AdminUserRow): ExportSection[] {
       heading: `${user.full_name} (${ROLE_DISPLAY[user.role] ?? user.role.replace('_', ' ')})`,
       fields,
     },
-    ...unifiedCvToExportSections(portfolio),
+    ...(user.role === 'hudawi' ? unifiedCvToExportSections(portfolio) : []),
   ]
 }
 
@@ -103,7 +105,7 @@ export function AdminUsersPage() {
     if (!supabase) return
     setLoading(true)
     setError('')
-    const [profilesRes, rolesRes, hudawiRes, studentRes, instMemberRes] = await Promise.all([
+    const [profilesRes, rolesRes, hudawiRes, studentRes, instMemberRes, cvDocsRes] = await Promise.all([
       supabase
         .from('profiles')
         .select('id,full_name,email,phone,account_status,created_at')
@@ -118,6 +120,12 @@ export function AdminUsersPage() {
       supabase
         .from('institution_members')
         .select('user_id,institutions(verification_status)'),
+      supabase
+        .from('documents')
+        .select('id,user_id,original_filename')
+        .eq('document_type', 'cv')
+        .eq('upload_status', 'uploaded')
+        .order('created_at', { ascending: false }),
     ])
 
     if (profilesRes.error || rolesRes.error) {
@@ -137,8 +145,19 @@ export function AdminUsersPage() {
         (m.institutions as { verification_status?: string } | null)?.verification_status,
       ]),
     )
+    const cvDocMap = new Map<string, { id: string; original_filename: string }>()
+    for (const doc of cvDocsRes.data ?? []) {
+      const uid = doc.user_id as string
+      if (!cvDocMap.has(uid)) {
+        cvDocMap.set(uid, {
+          id: doc.id as string,
+          original_filename: doc.original_filename as string,
+        })
+      }
+    }
 
     const merged: AdminUserRow[] = (profilesRes.data ?? []).map((p) => {
+      const role = roleMap.get(p.id) ?? 'unknown'
       const h = hudawiMap.get(p.id)
       const s = studentMap.get(p.id)
       const instVerif = instMap.get(p.id)
@@ -149,7 +168,7 @@ export function AdminUsersPage() {
         phone: p.phone,
         account_status: p.account_status as 'active' | 'suspended',
         created_at: p.created_at,
-        role: roleMap.get(p.id) ?? 'unknown',
+        role,
         dhiu_id: h?.dhiu_id ?? s?.dhiu_id,
         programme: h?.programme ?? s?.programme,
         academic_detail: h
@@ -159,6 +178,7 @@ export function AdminUsersPage() {
             : undefined,
         verification_status: h?.verification_status ?? s?.verification_status ?? instVerif,
         unified_cv: (h?.unified_cv as UnifiedCvProfile | null | undefined) ?? null,
+        uploaded_cv: role === 'hudawi' ? (cvDocMap.get(p.id) ?? null) : null,
       }
     })
     setUsers(merged)
@@ -508,32 +528,54 @@ export function AdminUsersPage() {
                     })()}
                   </td>
                   <td className="px-5 py-3.5">
-                    <ExportButtons
-                      compact
-                      filename={`user-${user.full_name}`}
-                      title={`User Details — ${user.full_name}`}
-                      subtitle={user.email}
-                      sections={() => userToSections(user)}
-                      cvExport={() => {
-                        let portfolio = user.unified_cv ?? null
-                        if (!portfolio && user.role === 'hudawi') {
-                          try {
-                            const raw = localStorage.getItem(getUnifiedCvStorageKey(user.id))
-                            if (raw) portfolio = JSON.parse(raw) as UnifiedCvProfile
-                          } catch {
-                            // ignore storage errors
-                          }
-                        }
-                        return portfolio
-                          ? {
-                              cv: portfolio,
-                              dhiuId: user.dhiu_id,
-                              graduationYear: user.academic_detail,
-                              verified: user.verification_status === 'verified',
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <ExportButtons
+                        compact
+                        filename={`user-${user.full_name}`}
+                        title={`User Details — ${user.full_name}`}
+                        subtitle={user.email}
+                        sections={() => userToSections(user)}
+                        cvExport={() => {
+                          if (user.role !== 'hudawi') return null
+                          let portfolio = user.unified_cv ?? null
+                          if (!portfolio) {
+                            try {
+                              const raw = localStorage.getItem(getUnifiedCvStorageKey(user.id))
+                              if (raw) portfolio = JSON.parse(raw) as UnifiedCvProfile
+                            } catch {
+                              // ignore storage errors
                             }
-                          : null
-                      }}
-                    />
+                          }
+                          return portfolio
+                            ? {
+                                cv: portfolio,
+                                dhiuId: user.dhiu_id,
+                                graduationYear: user.academic_detail,
+                                verified:
+                                  user.verification_status === 'approved' ||
+                                  user.verification_status === 'verified',
+                              }
+                            : null
+                        }}
+                      />
+                      {user.role === 'hudawi' && user.uploaded_cv && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void openSignedDocument(user.uploaded_cv!.id).catch((err: unknown) =>
+                              setError(
+                                err instanceof Error ? err.message : 'Could not open uploaded CV.',
+                              ),
+                            )
+                          }
+                          title={user.uploaded_cv.original_filename}
+                          className="inline-flex items-center gap-1 rounded-full border border-edu-200 bg-edu-50 px-2.5 py-1 text-[11px] font-semibold text-edu-700 hover:bg-edu-100"
+                        >
+                          <Download className="h-3 w-3" />
+                          <span>Uploaded CV</span>
+                        </button>
+                      )}
+                    </div>
                   </td>
                   <td className="px-5 py-3.5 text-right">
                     <button

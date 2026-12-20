@@ -31,6 +31,7 @@ interface InstitutionApplicationRow {
   application_documents: AttachedDoc[]
   portfolio?: UnifiedCvProfile | null
   hudawiMeta?: { dhiuId?: string | null; graduationYear?: string | null; verified?: boolean }
+  uploadedCv?: { id: string; original_filename: string } | null
 }
 
 const STATUS_FILTERS = [
@@ -106,10 +107,19 @@ export function InstitutionApplicationsPage() {
       const rows = (data ?? []) as unknown as InstitutionApplicationRow[]
       const applicantIds = Array.from(new Set(rows.map((r) => r.applicant_id).filter(Boolean)))
       if (applicantIds.length > 0) {
-        const { data: hudawiDocs } = await supabase
-          .from('hudawi_profiles')
-          .select('user_id,dhiu_id,graduation_year,verification_status,unified_cv')
-          .in('user_id', applicantIds)
+        const [{ data: hudawiDocs }, { data: cvDocs }] = await Promise.all([
+          supabase
+            .from('hudawi_profiles')
+            .select('user_id,dhiu_id,graduation_year,verification_status,unified_cv')
+            .in('user_id', applicantIds),
+          supabase
+            .from('documents')
+            .select('id,user_id,original_filename')
+            .in('user_id', applicantIds)
+            .eq('document_type', 'cv')
+            .eq('upload_status', 'uploaded')
+            .order('created_at', { ascending: false }),
+        ])
         const cvMap = new Map(
           (hudawiDocs ?? []).map((h) => [
             h.user_id as string,
@@ -118,18 +128,32 @@ export function InstitutionApplicationsPage() {
               meta: {
                 dhiuId: (h.dhiu_id as string | null) ?? null,
                 graduationYear: h.graduation_year ? String(h.graduation_year) : null,
-                verified: h.verification_status === 'verified',
+                verified:
+                  h.verification_status === 'approved' ||
+                  h.verification_status === 'verified',
               },
             },
           ]),
         )
+        const uploadedCvMap = new Map<string, { id: string; original_filename: string }>()
+        for (const doc of cvDocs ?? []) {
+          const uid = doc.user_id as string
+          if (!uploadedCvMap.has(uid)) {
+            uploadedCvMap.set(uid, {
+              id: doc.id as string,
+              original_filename: doc.original_filename as string,
+            })
+          }
+        }
         setItems(
           rows.map((r) => {
             const entry = cvMap.get(r.applicant_id)
+            const isHudawi = Boolean(entry)
             return {
               ...r,
               portfolio: entry?.cv ?? null,
               hudawiMeta: entry?.meta,
+              uploadedCv: isHudawi ? (uploadedCvMap.get(r.applicant_id) ?? null) : null,
             }
           }),
         )
@@ -271,6 +295,26 @@ export function InstitutionApplicationsPage() {
                         : null
                     }}
                   />
+                  {app.uploadedCv &&
+                    !(app.application_documents ?? []).some(
+                      (ad) => ad.documents?.id === app.uploadedCv?.id,
+                    ) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void openSignedDocument(app.uploadedCv!.id).catch((err: unknown) =>
+                            setError(
+                              err instanceof Error ? err.message : 'Could not open uploaded CV.',
+                            ),
+                          )
+                        }
+                        title={app.uploadedCv.original_filename}
+                        className="inline-flex items-center gap-1 rounded-full border border-edu-200 bg-edu-50 px-3 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Uploaded CV
+                      </button>
+                    )}
                   <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold capitalize text-slate-800">
                     {app.status.replace('_', ' ')}
                   </span>

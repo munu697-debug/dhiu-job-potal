@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, Clock, LayoutGrid, List, ShieldCheck, XCircle } from 'lucide-react'
+import { CheckCircle2, Clock, Download, LayoutGrid, List, ShieldCheck, XCircle } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
+import { openSignedDocument } from '../services/documents/documentService'
 import { ExportButtons } from '../components/common/ExportButtons'
 import type { ExportSection } from '../lib/utils/exportDetails'
+import { unifiedCvToExportSections } from '../lib/utils/unifiedCvExport'
+import { getUnifiedCvStorageKey } from '../lib/utils/unifiedCvPdf'
+import type { UnifiedCvProfile } from '../types/unifiedCv'
 
 type VerifStatus = 'pending' | 'approved' | 'rejected'
 
@@ -25,6 +29,14 @@ type Request = {
 }
 
 type Candidate = { id: string; full_name: string; email: string }
+type HudawiProfileData = {
+  user_id: string
+  dhiu_id: string | null
+  graduation_year: number | null
+  verification_status: string | null
+  unified_cv: UnifiedCvProfile | null
+}
+type UploadedCvDoc = { id: string; original_filename: string }
 
 const ROLE_LABELS: Record<string, string> = {
   hudawi: 'Hudawi',
@@ -37,6 +49,8 @@ const FILTER_TABS: (VerifStatus | 'all')[] = ['all', 'pending', 'approved', 'rej
 export function AdminVerificationsPage() {
   const [requests, setRequests] = useState<Request[]>([])
   const [people, setPeople] = useState<Record<string, Candidate>>({})
+  const [hudawiProfiles, setHudawiProfiles] = useState<Record<string, HudawiProfileData>>({})
+  const [hudawiCvs, setHudawiCvs] = useState<Record<string, UploadedCvDoc>>({})
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [filter, setFilter] = useState<VerifStatus | 'all'>('all')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
@@ -65,11 +79,28 @@ export function AdminVerificationsPage() {
 
     const items = (data ?? []) as Request[]
     const ids = Array.from(new Set(items.map((i) => i.user_id)))
+    const hudawiIds = Array.from(
+      new Set(items.filter((i) => i.verification_type === 'hudawi').map((i) => i.user_id)),
+    )
     if (ids.length) {
-      const profiles = await supabase
-        .from('profiles')
-        .select('id,full_name,email')
-        .in('id', ids)
+      const [profiles, hudawiRes, cvDocsRes] = await Promise.all([
+        supabase.from('profiles').select('id,full_name,email').in('id', ids),
+        hudawiIds.length
+          ? supabase
+              .from('hudawi_profiles')
+              .select('user_id,dhiu_id,graduation_year,verification_status,unified_cv')
+              .in('user_id', hudawiIds)
+          : Promise.resolve({ data: [], error: null }),
+        hudawiIds.length
+          ? supabase
+              .from('documents')
+              .select('id,user_id,original_filename')
+              .in('user_id', hudawiIds)
+              .eq('document_type', 'cv')
+              .eq('upload_status', 'uploaded')
+              .order('created_at', { ascending: false })
+          : Promise.resolve({ data: [], error: null }),
+      ])
       if (profiles.error) {
         setError(profiles.error.message)
         setLoading(false)
@@ -78,8 +109,26 @@ export function AdminVerificationsPage() {
       setPeople(
         Object.fromEntries(((profiles.data ?? []) as Candidate[]).map((p) => [p.id, p])),
       )
+      setHudawiProfiles(
+        Object.fromEntries(
+          ((hudawiRes.data ?? []) as HudawiProfileData[]).map((h) => [h.user_id, h]),
+        ),
+      )
+      const cvMap: Record<string, UploadedCvDoc> = {}
+      for (const doc of cvDocsRes.data ?? []) {
+        const uid = doc.user_id as string
+        if (!cvMap[uid]) {
+          cvMap[uid] = {
+            id: doc.id as string,
+            original_filename: doc.original_filename as string,
+          }
+        }
+      }
+      setHudawiCvs(cvMap)
     } else {
       setPeople({})
+      setHudawiProfiles({})
+      setHudawiCvs({})
     }
     setRequests(items)
     setLoading(false)
@@ -112,10 +161,24 @@ export function AdminVerificationsPage() {
     setBusy(null)
   }
 
-  function requestToSection(item: Request): ExportSection {
+  function getHudawiPortfolio(item: Request): UnifiedCvProfile | null {
+    if (item.verification_type !== 'hudawi') return null
+    let portfolio = hudawiProfiles[item.user_id]?.unified_cv ?? null
+    if (!portfolio) {
+      try {
+        const raw = localStorage.getItem(getUnifiedCvStorageKey(item.user_id))
+        if (raw) portfolio = JSON.parse(raw) as UnifiedCvProfile
+      } catch {
+        // ignore storage errors
+      }
+    }
+    return portfolio
+  }
+
+  function requestToSections(item: Request): ExportSection[] {
     const person = people[item.user_id]
     const identity = item.submitted_details
-    return {
+    const base: ExportSection = {
       heading: `${person?.full_name ?? 'Applicant'} (${ROLE_LABELS[item.verification_type] ?? item.verification_type})`,
       fields: [
         { label: 'Email', value: person?.email ?? 'Unavailable' },
@@ -133,6 +196,10 @@ export function AdminVerificationsPage() {
         { label: 'Submitted On', value: new Date(item.submitted_at).toLocaleString() },
       ],
     }
+    if (item.verification_type === 'hudawi') {
+      return [base, ...unifiedCvToExportSections(getHudawiPortfolio(item))]
+    }
+    return [base]
   }
 
   const visible =
@@ -158,7 +225,7 @@ export function AdminVerificationsPage() {
             filename="dhiu-user-verifications"
             title="Users Verification Report"
             subtitle={`Filter: ${filter} (${visible.length} record(s))`}
-            sections={() => visible.map(requestToSection)}
+            sections={() => visible.flatMap(requestToSections)}
           />
         )}
       </div>
@@ -311,17 +378,55 @@ export function AdminVerificationsPage() {
                 </div>
 
                 <div className="mt-4 space-y-3 border-t border-slate-100 pt-3">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] text-slate-400">
                       {new Date(item.submitted_at).toLocaleDateString()}
                     </span>
-                    <ExportButtons
-                      compact
-                      filename={`verification-${person?.full_name ?? item.id}`}
-                      title={`User Verification — ${person?.full_name ?? 'Applicant'}`}
-                      subtitle={ROLE_LABELS[item.verification_type] ?? item.verification_type}
-                      sections={() => [requestToSection(item)]}
-                    />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <ExportButtons
+                        compact
+                        filename={`verification-${person?.full_name ?? item.id}`}
+                        title={`User Verification — ${person?.full_name ?? 'Applicant'}`}
+                        subtitle={ROLE_LABELS[item.verification_type] ?? item.verification_type}
+                        sections={() => requestToSections(item)}
+                        cvExport={() => {
+                          if (item.verification_type !== 'hudawi') return null
+                          const portfolio = getHudawiPortfolio(item)
+                          if (!portfolio) return null
+                          const hp = hudawiProfiles[item.user_id]
+                          const grad = hp?.graduation_year ?? identity?.graduation_year
+                          return {
+                            cv: portfolio,
+                            dhiuId: hp?.dhiu_id ?? identity?.dhiu_id,
+                            graduationYear: grad ? String(grad) : undefined,
+                            verified:
+                              hp?.verification_status === 'approved' ||
+                              hp?.verification_status === 'verified' ||
+                              item.status === 'approved',
+                          }
+                        }}
+                      />
+                      {item.verification_type === 'hudawi' && hudawiCvs[item.user_id] && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void openSignedDocument(hudawiCvs[item.user_id].id).catch(
+                              (err: unknown) =>
+                                setError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Could not open uploaded CV.',
+                                ),
+                            )
+                          }
+                          title={hudawiCvs[item.user_id].original_filename}
+                          className="inline-flex items-center gap-1 rounded-full border border-edu-200 bg-edu-50 px-2.5 py-1 text-[11px] font-semibold text-edu-700 hover:bg-edu-100"
+                        >
+                          <Download className="h-3 w-3" />
+                          <span>Uploaded CV</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {item.status === 'pending' && (
