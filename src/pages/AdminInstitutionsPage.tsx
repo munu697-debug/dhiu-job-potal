@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import * as XLSX from 'xlsx'
 import {
   Building2,
   Check,
@@ -63,7 +62,8 @@ function normalizeInstType(raw: unknown): InstType {
   return 'institute'
 }
 
-function downloadSampleExcel() {
+async function downloadSampleExcel() {
+  const XLSX = await import('xlsx')
   const sample = [
     {
       name: 'Darul Huda Islamic University',
@@ -315,6 +315,7 @@ export function AdminInstitutionsPage() {
 
     try {
       const buffer = await file.arrayBuffer()
+      const XLSX = await import('xlsx')
       const workbook = XLSX.read(buffer, { type: 'array' })
       const firstSheet = workbook.SheetNames[0]
       if (!firstSheet) {
@@ -630,7 +631,7 @@ export function AdminInstitutionsPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={downloadSampleExcel}
+                    onClick={() => void downloadSampleExcel()}
                     className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     <Download className="h-3.5 w-3.5 text-edu-600" />

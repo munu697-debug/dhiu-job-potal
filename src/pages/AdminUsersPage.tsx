@@ -128,8 +128,13 @@ export function AdminUsersPage() {
         .order('created_at', { ascending: false }),
     ])
 
-    if (profilesRes.error || rolesRes.error) {
-      setError(profilesRes.error?.message ?? rolesRes.error?.message ?? 'Failed to load users')
+    if (profilesRes.error || rolesRes.error || hudawiRes.error) {
+      setError(
+        profilesRes.error?.message ??
+          rolesRes.error?.message ??
+          hudawiRes.error?.message ??
+          'Failed to load users',
+      )
       setLoading(false)
       return
     }

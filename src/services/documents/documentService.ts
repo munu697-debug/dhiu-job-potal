@@ -31,6 +31,31 @@ export async function listMyDocuments(): Promise<UserDocument[]> {
 
 const MAX_DOCUMENT_BYTES = 9 * 1024 * 1024 // 9 MB
 
+async function extractFunctionErrorMessage(
+  error: unknown,
+  dataError: string | undefined,
+  fallback: string,
+): Promise<string> {
+  if (dataError) return dataError
+  if (error && typeof error === 'object' && 'context' in error) {
+    const ctx = (error as { context?: unknown }).context
+    if (ctx instanceof Response) {
+      try {
+        const body = (await ctx.clone().json()) as { error?: string; message?: string }
+        if (body?.error) return body.error
+        if (body?.message) return body.message
+      } catch {
+        // ignore non-JSON body
+      }
+      if (ctx.status) {
+        return `${fallback} (HTTP ${ctx.status})`
+      }
+    }
+  }
+  if (error instanceof Error && error.message) return error.message
+  return fallback
+}
+
 export async function uploadPrivateDocument(
   file: File,
   documentType: DocumentType,
@@ -54,7 +79,9 @@ export async function uploadPrivateDocument(
   })
 
   if (error || !data?.uploadUrl) {
-    throw new Error(error?.message ?? data?.error ?? 'Could not initiate upload.')
+    throw new Error(
+      await extractFunctionErrorMessage(error, data?.error, 'Could not initiate upload.'),
+    )
   }
 
   const putRes = await fetch(data.uploadUrl, {
@@ -75,7 +102,13 @@ export async function uploadPrivateDocument(
     throw new Error('File upload to private storage failed.')
   }
   if (confirmError || !confirmation?.ok) {
-    throw new Error(confirmation?.error ?? confirmError?.message ?? 'Could not verify the uploaded file.')
+    throw new Error(
+      await extractFunctionErrorMessage(
+        confirmError,
+        confirmation?.error,
+        'Could not verify the uploaded file.',
+      ),
+    )
   }
 
   return { documentId: data.documentId }
@@ -94,7 +127,13 @@ export async function openSignedDocument(documentId: string): Promise<void> {
   })
 
   if (error || !data?.downloadUrl) {
-    throw new Error(error?.message ?? data?.error ?? 'Unable to generate download link.')
+    throw new Error(
+      await extractFunctionErrorMessage(
+        error,
+        data?.error,
+        'Unable to generate download link.',
+      ),
+    )
   }
 
   windowRef.opener = null
@@ -114,6 +153,8 @@ export async function removeUnusedDocument(documentId: string): Promise<void> {
     },
   )
   if (error || !data?.ok) {
-    throw new Error(error?.message ?? data?.error ?? 'Could not remove document.')
+    throw new Error(
+      await extractFunctionErrorMessage(error, data?.error, 'Could not remove document.'),
+    )
   }
 }
