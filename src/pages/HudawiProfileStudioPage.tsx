@@ -67,6 +67,7 @@ export function HudawiProfileStudioPage({
   const [showPreview, setShowPreview] = useState(false)
   const [showFormatPopup, setShowFormatPopup] = useState(false)
   const [savedNotice, setSavedNotice] = useState('')
+  const [saveError, setSaveError] = useState('')
   const [photoError, setPhotoError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [campusSearch, setCampusSearch] = useState('')
@@ -192,13 +193,21 @@ export function HudawiProfileStudioPage({
       return false
     }
     setFieldErrors({})
+    setSaveError('')
     const updated = { ...cv, updatedAt: new Date().toISOString() }
     setCv(updated)
     localStorage.setItem(storageKey, JSON.stringify(updated))
     if (supabase && session?.user.id) {
-      void supabase.rpc('save_hudawi_unified_cv', {
-        p_unified_cv: updated,
-      })
+      void supabase
+        .rpc('save_hudawi_unified_cv', {
+          p_unified_cv: updated,
+        })
+        .then(({ error: rpcError }) => {
+          if (rpcError) {
+            setSavedNotice('')
+            setSaveError(`Saved locally, but failed to sync to database: ${rpcError.message}`)
+          }
+        })
     }
     setSavedNotice('Unified CV Profile saved.')
     window.setTimeout(() => setSavedNotice(''), 3000)
@@ -1323,6 +1332,15 @@ export function HudawiProfileStudioPage({
                 ))}
               </ul>
             </div>
+          )}
+
+          {saveError && (
+            <p
+              role="alert"
+              className="rounded-2xl border border-red-200 bg-red-50 p-3.5 text-center text-xs font-semibold text-red-800 shadow-2xs"
+            >
+              {saveError}
+            </p>
           )}
 
           {savedNotice && (

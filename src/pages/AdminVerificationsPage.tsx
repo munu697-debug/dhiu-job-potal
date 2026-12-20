@@ -101,8 +101,12 @@ export function AdminVerificationsPage() {
               .order('created_at', { ascending: false })
           : Promise.resolve({ data: [], error: null }),
       ])
-      if (profiles.error) {
-        setError(profiles.error.message)
+      if (profiles.error || hudawiRes.error) {
+        setError(
+          profiles.error?.message ??
+            hudawiRes.error?.message ??
+            'Failed to load verification profiles.',
+        )
         setLoading(false)
         return
       }
