@@ -169,11 +169,10 @@ export function DashboardLayout() {
           </button>
         </div>
 
-        {/* Navigation Links with Signature Right-Edge White Pill Cutout */}
+        {/* Navigation Links */}
         <nav className="mt-2 space-y-1.5 pl-4" aria-label="Dashboard navigation">
-          {navItems.map((item, index) => {
+          {navItems.map((item) => {
             const Icon = item.icon
-            const isSecondItem = index === 1
             return (
               <NavLink
                 key={item.to}
@@ -181,11 +180,9 @@ export function DashboardLayout() {
                 onClick={() => setSidebarOpen(false)}
                 className={({ isActive }) =>
                   `flex items-center gap-3.5 rounded-l-full px-5 py-3.5 text-sm font-semibold transition-all ${
-                    isSecondItem
-                      ? 'sidebar-active-pill'
-                      : isActive
-                        ? 'bg-white/15 text-white'
-                        : 'text-white/80 hover:bg-white/10 hover:text-white'
+                    isActive
+                      ? 'bg-white/15 text-white'
+                      : 'text-white/80 hover:bg-white/10 hover:text-white'
                   }`
                 }
               >
