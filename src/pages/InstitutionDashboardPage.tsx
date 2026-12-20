@@ -152,7 +152,7 @@ export function InstitutionDashboardPage() {
       {/* Opportunity Management Card */}
       <div className="rounded-3xl border border-slate-100 bg-white p-6 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
+          <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-edu-50 text-edu-600">
               {status === 'approved' ? (
                 <Briefcase className="h-5 w-5" />
@@ -164,11 +164,11 @@ export function InstitutionDashboardPage() {
               <h2 className="font-display text-base font-bold text-slate-900">
                 Opportunities ({oppCount})
               </h2>
-              <p className="mt-1 text-sm text-slate-600">
-                {status === 'approved'
-                  ? 'Create jobs, DORA programmes, academic exchanges, or internships and submit them for DHIU approval.'
-                  : 'Pending, rejected, or unsubmitted institutions cannot publish opportunities yet.'}
-              </p>
+              {status !== 'approved' && (
+                <p className="mt-1 text-sm text-slate-600">
+                  Pending, rejected, or unsubmitted institutions cannot publish opportunities yet.
+                </p>
+              )}
             </div>
           </div>
 

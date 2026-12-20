@@ -149,9 +149,6 @@ export function InstitutionOpportunitiesPage() {
           <h1 className="font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
             Manage Opportunities
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Create, edit, submit for DHIU review, or close your institution&apos;s listings.
-          </p>
         </div>
 
         {isApproved && (

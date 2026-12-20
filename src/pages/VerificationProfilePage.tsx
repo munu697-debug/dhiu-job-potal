@@ -11,6 +11,8 @@ import { PG_DEPARTMENTS } from '../data/unifiedCvOptions'
 import { useAuth } from '../features/auth/AuthContext'
 import { dashboardPath, type AccountRole } from '../features/auth/types'
 import { supabase } from '../lib/supabase/client'
+import { getUnifiedCvStorageKey } from '../lib/utils/unifiedCvPdf'
+import { HudawiProfileStudioPage } from './HudawiProfileStudioPage'
 
 type VerificationRecord = {
   id: string
@@ -105,6 +107,18 @@ export function VerificationProfilePage() {
     })
     if (submitError) setError(submitError.message)
     else {
+      if (isHudawi) {
+        try {
+          const rawCv = localStorage.getItem(getUnifiedCvStorageKey(userId))
+          if (rawCv) {
+            await supabase.rpc('save_hudawi_unified_cv', {
+              p_unified_cv: JSON.parse(rawCv),
+            })
+          }
+        } catch {
+          // ignore localStorage/JSON errors
+        }
+      }
       const [records, profile] = await Promise.all([
         supabase.from('verification_records').select('id,status,submitted_at,reviewed_at,review_notes,submitted_details').eq('user_id', userId).order('submitted_at', { ascending: false }),
         supabase.from(isHudawi ? 'hudawi_profiles' : 'student_profiles').select('*').eq('user_id', userId).maybeSingle(),
@@ -338,6 +352,12 @@ export function VerificationProfilePage() {
                 })}
               </ul>
             </section>
+          )}
+
+          {isHudawi && (
+            <div className="pt-2">
+              <HudawiProfileStudioPage embedded />
+            </div>
           )}
         </div>
       )}

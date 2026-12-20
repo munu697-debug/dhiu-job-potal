@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { Download, Eye, FileText, RefreshCw, Trash2, Upload, UploadCloud, X } from 'lucide-react'
 import {
   listMyDocuments,
@@ -14,6 +14,7 @@ interface DocumentsPageProps {
   subtitle?: string
   defaultType?: DocumentType
   cvOnly?: boolean
+  headerAction?: ReactNode
 }
 
 const DOC_TYPE_LABELS: Record<DocumentType, string> = {
@@ -28,6 +29,7 @@ export function DocumentsPage({
   title,
   defaultType = 'cv',
   cvOnly = false,
+  headerAction,
 }: DocumentsPageProps) {
   const [docs, setDocs] = useState<UserDocument[]>([])
   const [docType, setDocType] = useState<DocumentType>(defaultType)
@@ -132,10 +134,11 @@ export function DocumentsPage({
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
           {title}
         </h1>
+        {headerAction}
       </div>
 
       {/* Upload Form */}

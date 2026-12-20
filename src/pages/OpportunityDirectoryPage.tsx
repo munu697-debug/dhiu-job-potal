@@ -866,7 +866,7 @@ export function OpportunityDirectoryPage({
                   </span>
                   {selectedOpp.deadline && (
                     <span className="rounded-full bg-amber-50 px-3 py-1 font-semibold text-amber-800">
-                      Deadline: {new Date(selectedOpp.deadline).toLocaleDateString()}
+                      Deadline: {new Date(selectedOpp.deadline).toLocaleDateString('en-GB')}
                     </span>
                   )}
                 </div>

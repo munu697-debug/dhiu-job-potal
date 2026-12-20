@@ -178,9 +178,6 @@ export function InstitutionApplicationsPage() {
           <h1 className="font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
             Applicant Management
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Review applications received for your institution&apos;s published opportunities.
-          </p>
         </div>
 
         {visible.length > 0 && (

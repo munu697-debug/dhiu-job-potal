@@ -55,7 +55,11 @@ const EMPTY_CV = (fullName: string): UnifiedCvProfile => ({
   },
 })
 
-export function HudawiProfileStudioPage() {
+export function HudawiProfileStudioPage({
+  embedded = false,
+}: {
+  embedded?: boolean
+}) {
   const { session, profile } = useAuth()
   const userId = session?.user.id ?? 'guest'
   const storageKey = getUnifiedCvStorageKey(userId)
@@ -318,18 +322,27 @@ export function HudawiProfileStudioPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className={embedded ? 'space-y-6' : 'mx-auto max-w-5xl space-y-6'}>
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
-            Profile Studio
-          </h1>
+      {!embedded && (
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
+              Profile Studio
+            </h1>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Top Guidelines Bar */}
-      <div className="flex flex-wrap items-center justify-end gap-2 border-b border-slate-200 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+        {embedded ? (
+          <h2 className="font-display text-lg font-bold text-slate-900 sm:text-xl">
+            Profile Studio &amp; CV
+          </h2>
+        ) : (
+          <span />
+        )}
         <button
           type="button"
           onClick={() => setShowFormatPopup(true)}
@@ -612,7 +625,8 @@ export function HudawiProfileStudioPage() {
             </div>
 
             {/* Embedded DHIU Verification (full width) */}
-            <div className="space-y-3 rounded-2xl border border-edu-100 bg-edu-50/50 p-4 sm:col-span-2">
+            {!embedded && (
+              <div className="space-y-3 rounded-2xl border border-edu-100 bg-edu-50/50 p-4 sm:col-span-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="h-4 w-4 text-edu-600" />
@@ -670,6 +684,7 @@ export function HudawiProfileStudioPage() {
                       : 'Submit Verification'}
                 </button>
               </div>
+            )}
           </section>
 
           {/* 5. Education & Professional Courses */}
@@ -803,31 +818,6 @@ export function HudawiProfileStudioPage() {
               </div>
             </div>
 
-            {cv.skills.length > 0 && (
-              <div className="flex flex-wrap gap-2 rounded-2xl bg-edu-50/70 p-3">
-                {cv.skills.map((s) => (
-                  <div
-                    key={s.name}
-                    className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs shadow-2xs"
-                  >
-                    <span className="font-semibold text-edu-900">{s.name}</span>
-                    <select
-                      value={s.level}
-                      onChange={(e) =>
-                        setSkillLevel(s.name, e.target.value as SkillProficiency)
-                      }
-                      className="bg-transparent text-[11px] font-medium text-edu-600 focus:outline-none"
-                    >
-                      <option value="Beginner">Beginner</option>
-                      <option value="Intermediate">Intermediate</option>
-                      <option value="Advanced">Advanced</option>
-                      <option value="Expert">Expert</option>
-                    </select>
-                  </div>
-                ))}
-              </div>
-            )}
-
             <div className="grid gap-4 md:grid-cols-2">
               {SKILL_CATEGORIES.map((cat) => (
                 <div key={cat.category} className="rounded-2xl border border-slate-100 p-4">
@@ -856,6 +846,31 @@ export function HudawiProfileStudioPage() {
                 </div>
               ))}
             </div>
+
+            {cv.skills.length > 0 && (
+              <div className="flex flex-wrap gap-2 rounded-2xl bg-edu-50/70 p-3">
+                {cv.skills.map((s) => (
+                  <div
+                    key={s.name}
+                    className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs shadow-2xs"
+                  >
+                    <span className="font-semibold text-edu-900">{s.name}</span>
+                    <select
+                      value={s.level}
+                      onChange={(e) =>
+                        setSkillLevel(s.name, e.target.value as SkillProficiency)
+                      }
+                      className="bg-transparent text-[11px] font-medium text-edu-600 focus:outline-none"
+                    >
+                      <option value="Beginner">Beginner</option>
+                      <option value="Intermediate">Intermediate</option>
+                      <option value="Advanced">Advanced</option>
+                      <option value="Expert">Expert</option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
           {/* 7. Experience and Achievements */}
@@ -1325,6 +1340,16 @@ export function HudawiProfileStudioPage() {
         subtitle="Upload, preview, save, or replace your private CV (PDF, DOC, DOCX · Max 9 MB)."
         defaultType="cv"
         cvOnly
+        headerAction={
+          <button
+            type="button"
+            onClick={() => setShowFormatPopup(true)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-edu-200 bg-edu-50 px-3.5 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100"
+          >
+            <Info className="h-3.5 w-3.5" />
+            CV Format Guidelines
+          </button>
+        }
       />
 
       {/* A4 Preview Modal */}

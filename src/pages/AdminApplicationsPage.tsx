@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, FileText } from 'lucide-react'
+import { Download, FileDown, FileText, MoreVertical } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import { openSignedDocument } from '../services/documents/documentService'
 import { ExportButtons } from '../components/common/ExportButtons'
@@ -8,9 +8,17 @@ import { ProgrammeApplicationModal, type ProgrammeModalData } from '../component
 import { buildProgrammeSections, getProgrammeDisplayTitle } from '../lib/utils/programmeApplicationSections'
 import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
 import { IDSP_DEPARTMENTS } from '../data/programmeFormsData'
-import type { ExportSection } from '../lib/utils/exportDetails'
+import {
+  downloadPdfReport,
+  downloadWordReport,
+  type ExportSection,
+} from '../lib/utils/exportDetails'
 import { unifiedCvToExportSections } from '../lib/utils/unifiedCvExport'
-import { getUnifiedCvStorageKey } from '../lib/utils/unifiedCvPdf'
+import {
+  downloadUnifiedCvPdf,
+  downloadUnifiedCvWord,
+  getUnifiedCvStorageKey,
+} from '../lib/utils/unifiedCvPdf'
 import type { UnifiedCvProfile } from '../types/unifiedCv'
 
 interface AdminAppDoc {
@@ -30,6 +38,7 @@ interface AdminAppRow {
   } | null
   profiles: { full_name: string; email: string } | null
   application_documents?: AdminAppDoc[]
+  fallbackCvDoc?: { id: string; original_filename: string; document_type: string } | null
   portfolio?: UnifiedCvProfile | null
   hudawiMeta?: { dhiuId?: string | null; graduationYear?: string | null; verified?: boolean }
 }
@@ -338,6 +347,7 @@ export function AdminApplicationsPage() {
   const [trainingItems, setTrainingItems] = useState<TrainingAppRow[]>([])
   const [filter, setFilter] = useState<string>('all')
   const [notes, setNotes] = useState<Record<string, string>>({})
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [draftStatuses, setDraftStatuses] = useState<Record<string, string>>({})
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({})
   const [interviewDates, setInterviewDates] = useState<Record<string, string>>({})
@@ -375,10 +385,19 @@ export function AdminApplicationsPage() {
 
         const applicantIds = Array.from(new Set(rows.map((r) => r.applicant_id).filter(Boolean)))
         if (applicantIds.length > 0) {
-          const { data: hudawiDocs } = await client
-            .from('hudawi_profiles')
-            .select('user_id,dhiu_id,graduation_year,verification_status,unified_cv')
-            .in('user_id', applicantIds)
+          const [{ data: hudawiDocs }, { data: uploadedCvs }] = await Promise.all([
+            client
+              .from('hudawi_profiles')
+              .select('user_id,dhiu_id,graduation_year,verification_status,unified_cv')
+              .in('user_id', applicantIds),
+            client
+              .from('documents')
+              .select('id,owner_id,original_filename,document_type')
+              .in('owner_id', applicantIds)
+              .eq('document_type', 'cv')
+              .eq('upload_status', 'uploaded')
+              .order('created_at', { ascending: false }),
+          ])
           const cvMap = new Map(
             (hudawiDocs ?? []).map((h) => [
               h.user_id as string,
@@ -387,21 +406,35 @@ export function AdminApplicationsPage() {
                 meta: {
                   dhiuId: (h.dhiu_id as string | null) ?? null,
                   graduationYear: h.graduation_year ? String(h.graduation_year) : null,
-                  verified: h.verification_status === 'verified',
+                  verified: h.verification_status === 'approved',
                 },
               },
             ]),
           )
+          const uploadedCvMap = new Map<
+            string,
+            { id: string; original_filename: string; document_type: string }
+          >()
+          for (const doc of uploadedCvs ?? []) {
+            const ownerId = doc.owner_id as string
+            if (!uploadedCvMap.has(ownerId)) {
+              uploadedCvMap.set(ownerId, {
+                id: doc.id as string,
+                original_filename: doc.original_filename as string,
+                document_type: doc.document_type as string,
+              })
+            }
+          }
           setItems((prev) =>
             prev.map((r) => {
               const entry = cvMap.get(r.applicant_id)
-              return entry
-                ? {
-                    ...r,
-                    portfolio: entry.cv ?? null,
-                    hudawiMeta: entry.meta,
-                  }
-                : r
+              const fallbackCvDoc = uploadedCvMap.get(r.applicant_id) ?? null
+              return {
+                ...r,
+                portfolio: entry?.cv ?? r.portfolio ?? null,
+                hudawiMeta: entry?.meta ?? r.hudawiMeta,
+                fallbackCvDoc,
+              }
             }),
           )
         }
@@ -989,43 +1022,107 @@ export function AdminApplicationsPage() {
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {(row.application_documents ?? []).map(
-                    (ad) =>
-                      ad.documents && (
-                        <button
-                          key={ad.document_id}
-                          type="button"
-                          onClick={() => void openSignedDocument(ad.documents!.id)}
-                          className="inline-flex items-center gap-1 rounded-full border border-edu-200 bg-edu-50 px-3 py-1.5 text-xs font-semibold text-edu-700 hover:bg-edu-100"
-                          title={ad.documents.original_filename}
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          {ad.documents.document_type === 'cv' ? 'CV' : ad.documents.original_filename}
-                        </button>
-                      ),
-                  )}
-                  <ExportButtons
-                    compact
-                    filename={`application-${row.profiles?.full_name ?? row.id}`}
-                    title={`Application — ${row.profiles?.full_name ?? 'Applicant'}`}
-                    subtitle={row.opportunities?.title ?? 'Opportunity'}
-                    sections={() => adminAppToSections(row)}
-                    cvExport={() => {
-                      const cv = getAdminAppPortfolio(row)
-                      return cv
-                        ? {
-                            cv,
-                            dhiuId: row.hudawiMeta?.dhiuId,
-                            graduationYear: row.hudawiMeta?.graduationYear,
-                            verified: row.hudawiMeta?.verified,
-                          }
-                        : null
-                    }}
-                  />
+                <div className="relative flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold capitalize text-slate-700">
                     {row.status.replace('_', ' ')}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenMenuId((prev) => (prev === row.id ? null : row.id))
+                    }
+                    aria-label="Application actions"
+                    aria-expanded={openMenuId === row.id}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                  >
+                    <MoreVertical className="h-4 w-4" />
+                  </button>
+
+                  {openMenuId === row.id && (
+                    <div
+                      className="absolute right-0 top-10 z-20 w-48 space-y-1 rounded-2xl border border-slate-100 bg-white p-1.5 shadow-lg"
+                      onMouseLeave={() => setOpenMenuId(null)}
+                    >
+                      {(() => {
+                        const attachedDocs = (row.application_documents ?? [])
+                          .map((ad) => ad.documents)
+                          .filter((d): d is NonNullable<AdminAppDoc['documents']> => Boolean(d))
+                        const docsToShow =
+                          attachedDocs.length > 0
+                            ? attachedDocs
+                            : row.fallbackCvDoc
+                              ? [row.fallbackCvDoc]
+                              : []
+                        return docsToShow.map((doc) => (
+                          <button
+                            key={doc.id}
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null)
+                              void openSignedDocument(doc.id)
+                            }}
+                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-edu-700 hover:bg-edu-50"
+                            title={doc.original_filename}
+                          >
+                            <Download className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">
+                              {doc.document_type === 'cv' ? 'Uploaded CV' : doc.original_filename}
+                            </span>
+                          </button>
+                        ))
+                      })()}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuId(null)
+                          const cv = getAdminAppPortfolio(row)
+                          if (cv) {
+                            downloadUnifiedCvPdf(cv, {
+                              dhiuId: row.hudawiMeta?.dhiuId,
+                              graduationYear: row.hudawiMeta?.graduationYear,
+                              verified: row.hudawiMeta?.verified,
+                            })
+                          } else {
+                            downloadPdfReport(
+                              `application-${row.profiles?.full_name ?? row.id}`,
+                              `Application — ${row.profiles?.full_name ?? 'Applicant'}`,
+                              row.opportunities?.title ?? 'Opportunity',
+                              adminAppToSections(row),
+                            )
+                          }
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <FileDown className="h-3.5 w-3.5 shrink-0 text-red-600" />
+                        <span>Download PDF</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuId(null)
+                          const cv = getAdminAppPortfolio(row)
+                          if (cv) {
+                            downloadUnifiedCvWord(cv, {
+                              dhiuId: row.hudawiMeta?.dhiuId,
+                              graduationYear: row.hudawiMeta?.graduationYear,
+                              verified: row.hudawiMeta?.verified,
+                            })
+                          } else {
+                            downloadWordReport(
+                              `application-${row.profiles?.full_name ?? row.id}`,
+                              `Application — ${row.profiles?.full_name ?? 'Applicant'}`,
+                              row.opportunities?.title ?? 'Opportunity',
+                              adminAppToSections(row),
+                            )
+                          }
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <FileText className="h-3.5 w-3.5 shrink-0 text-edu-600" />
+                        <span>Download Word</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
