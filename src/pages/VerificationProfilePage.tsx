@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, CheckCircle2, Clock, ShieldCheck, XCircle } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Clock, XCircle } from 'lucide-react'
 import {
   DEFAULT_IDSP_CONFIG,
   IDSP_DEPARTMENTS,
@@ -12,6 +12,7 @@ import { useAuth } from '../features/auth/AuthContext'
 import { dashboardPath, type AccountRole } from '../features/auth/types'
 import { supabase } from '../lib/supabase/client'
 import { getUnifiedCvStorageKey } from '../lib/utils/unifiedCvPdf'
+import { ModernSelect } from '../components/common/ModernSelect'
 import { HudawiProfileStudioPage } from './HudawiProfileStudioPage'
 
 type VerificationRecord = {
@@ -161,10 +162,6 @@ export function VerificationProfilePage() {
             <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
               {roleLabel} verification
             </h1>
-            <span className="inline-flex items-center gap-1 rounded-full bg-edu-50 px-3 py-1 text-xs font-semibold text-edu-700">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              {roleLabel}
-            </span>
           </div>
         </div>
       </div>
@@ -231,19 +228,15 @@ export function VerificationProfilePage() {
 
                 <label className="block text-xs font-semibold text-slate-700">
                   UG College
-                  <select
+                  <ModernSelect
                     name="programme"
                     required
                     defaultValue={savedCollege}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal text-slate-900 focus:border-edu-600 focus:outline-none"
-                  >
-                    <option value="">Select UG College</option>
-                    {collegeOptions.map((college) => (
-                      <option key={college} value={college}>
-                        {college}
-                      </option>
-                    ))}
-                  </select>
+                    options={collegeOptions}
+                    placeholder="Select UG College"
+                    searchPlaceholder="Search UG College..."
+                    className="mt-1.5"
+                  />
                 </label>
 
                 {isHudawi ? (
@@ -264,19 +257,15 @@ export function VerificationProfilePage() {
                   <>
                     <label className="block text-xs font-semibold text-slate-700">
                       Department
-                      <select
+                      <ModernSelect
                         name="department"
                         required
                         defaultValue={savedDepartment}
-                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal text-slate-900 focus:border-edu-600 focus:outline-none"
-                      >
-                        <option value="">Select Department</option>
-                        {departmentOptions.map((dept) => (
-                          <option key={dept} value={dept}>
-                            {dept}
-                          </option>
-                        ))}
-                      </select>
+                        options={departmentOptions}
+                        placeholder="Select Department"
+                        searchPlaceholder="Search department..."
+                        className="mt-1.5"
+                      />
                     </label>
 
                     <label className="block text-xs font-semibold text-slate-700">

@@ -207,7 +207,7 @@ export function OpportunityDirectoryPage({
   const eligibleRoles = OPPORTUNITY_ELIGIBILITY_MATRIX[opportunityType]
 
   const commonAppCard = useMemo(() => {
-    if (opportunityType === 'dora' && title === 'IDSP') {
+    if (opportunityType === 'dora' && title === 'IDSEP') {
       return {
         to: '/idsp/apply',
         shortCode: 'DHIU',
@@ -235,7 +235,7 @@ export function OpportunityDirectoryPage({
         isExchange: true,
       }
     }
-    if (opportunityType === 'dora' && title !== 'IDSP') {
+    if (opportunityType === 'dora' && title !== 'IDSEP') {
       return {
         to: '/training-programme/apply',
         shortCode: 'OGEA',
@@ -971,8 +971,8 @@ export function OpportunityDirectoryPage({
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="rounded-3xl border border-edu-100 bg-edu-50/60 p-6 sm:p-10">
           <span className="rounded-full bg-edu-600 px-3 py-1 text-xs font-semibold text-white">
-            {title === 'IDSP'
-              ? 'IDSP'
+            {title === 'IDSEP'
+              ? 'IDSEP'
               : title === 'Programmes'
                 ? 'Training Programme'
                 : OPPORTUNITY_TYPE_LABELS[opportunityType]}
@@ -987,7 +987,7 @@ export function OpportunityDirectoryPage({
 
           <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-600">
             <span className="font-semibold text-edu-900">Eligible to apply:</span>
-            {title === 'IDSP' ? (
+            {title === 'IDSEP' ? (
               <span className="rounded-full border border-edu-200 bg-white px-2.5 py-0.5 font-medium text-edu-700">
                 UG Student
               </span>

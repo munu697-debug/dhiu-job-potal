@@ -44,7 +44,7 @@ export function Footer() {
               </li>
               <li>
                 <Link to="/dora" className="hover:text-edu-600">
-                  IDSP
+                  IDSEP
                 </Link>
               </li>
             </ul>

@@ -7,7 +7,7 @@ import { dashboardPath } from '../../features/auth/types'
 const NAV_ITEMS = [
   { label: 'Find Jobs', to: '/jobs' },
   { label: 'Academic Exchange', to: '/academic-exchange' },
-  { label: 'IDSP', to: '/dora' },
+  { label: 'IDSEP', to: '/dora' },
   { label: 'Programmes', to: '/programmes' },
   { label: 'Institutions', to: '/institutions' },
 ]

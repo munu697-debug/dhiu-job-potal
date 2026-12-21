@@ -118,7 +118,7 @@ export function AppRouter() {
             element={
               <OpportunityDirectoryPage
                 opportunityType="dora"
-                title="IDSP"
+                title="IDSEP"
                 subtitle="Intra-Departmental Student Programmes for Degree students."
               />
             }

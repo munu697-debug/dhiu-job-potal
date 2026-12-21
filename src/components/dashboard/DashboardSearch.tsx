@@ -28,7 +28,7 @@ const SECTION_KEYWORDS: Record<string, string[]> = {
   Verification: ['profile', 'dhiu id', 'status', 'documents'],
   Profile: ['organisation', 'details', 'edit', 'about'],
   Programmes: ['dora', 'training', 'courses'],
-  IDSP: ['programme', 'application', 'student'],
+  IDSEP: ['programme', 'application', 'student'],
   'Academic Exchange': ['exchange', 'international', 'study'],
   Institutions: ['directory', 'colleges', 'organisations'],
 }

@@ -17,6 +17,7 @@ import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
 import { buildProgrammeSections } from '../lib/utils/programmeApplicationSections'
 import { CircularModalButton } from '../components/common/CircularModalButton'
 import { FieldError, fieldErrorClass } from '../components/common/FieldError'
+import { ModernSelect } from '../components/common/ModernSelect'
 import { PaymentUploadSection, type PaymentReceiptFile } from '../components/common/PaymentUploadSection'
 
 interface UploadedMeta {
@@ -323,7 +324,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
   }
 
   function exportIdspPdf(refNo: string) {
-    downloadProgrammeFormPdf(`idsp-${refNo}`, 'Intra-Departmental Student Exchange Programme (IDSEP)', refNo, [
+    downloadProgrammeFormPdf(`idsep-${refNo}`, 'Intra-Departmental Student Exchange Programme (IDSEP)', refNo, [
       {
         heading: 'Section 1 & 2 — Student Details',
         fields: [
@@ -395,7 +396,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
     setSubmitting(true)
     const refNo = editId && editRefNo
       ? editRefNo
-      : `DHIU-IDSP-${new Date().getFullYear()}-${Math.random()
+      : `DHIU-IDSEP-${new Date().getFullYear()}-${Math.random()
           .toString(36)
           .substring(2, 6)
           .toUpperCase()}`
@@ -541,7 +542,7 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
             type="button"
             onClick={() =>
               downloadProgrammeFormPdf(
-                `idsp-${existingApp.reference_number}`,
+                `idsep-${existingApp.reference_number}`,
                 'Intra-Departmental Student Exchange Programme (IDSEP)',
                 existingApp.reference_number,
                 buildProgrammeSections('idsp', existingApp.form_data, {
@@ -860,10 +861,9 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-xs font-semibold text-slate-700">
               Home Institution *
-              <select
+              <ModernSelect
                 value={homeInstitution}
-                onChange={(e) => {
-                  const nextInst = e.target.value
+                onChange={(nextInst) => {
                   setHomeInstitution(nextInst)
                   clearFieldError('homeInstitution')
                   const nextMapped = cfgRecord.config.campusDepartments?.[nextInst]
@@ -873,49 +873,39 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
                     setDepartment('')
                   }
                 }}
-                className={fieldErrorClass(Boolean(fieldErrors.homeInstitution), 'mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal')}
-              >
-                <option value="">Select Home Institution</option>
-                {availableInstitutions.map((inst) => (
-                  <option key={inst} value={inst}>
-                    {inst}
-                  </option>
-                ))}
-              </select>
+                options={availableInstitutions}
+                placeholder="Select Home Institution"
+                searchPlaceholder="Search institution..."
+                className="mt-1.5"
+                buttonClassName={fieldErrorClass(Boolean(fieldErrors.homeInstitution), '')}
+              />
               <FieldError message={fieldErrors.homeInstitution} />
             </label>
             <label className="block text-xs font-semibold text-slate-700">
               Department *
-              <select
+              <ModernSelect
                 value={department}
-                onChange={(e) => {
-                  setDepartment(e.target.value)
+                onChange={(nextDept) => {
+                  setDepartment(nextDept)
                   clearFieldError('department')
                 }}
-                className={fieldErrorClass(Boolean(fieldErrors.department), 'mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal')}
-              >
-                <option value="">Select Department</option>
-                {homeCampusDepartments.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
+                options={homeCampusDepartments}
+                placeholder="Select Department"
+                searchPlaceholder="Search department..."
+                className="mt-1.5"
+                buttonClassName={fieldErrorClass(Boolean(fieldErrors.department), '')}
+              />
               <FieldError message={fieldErrors.department} />
             </label>
             <label className="block text-xs font-semibold text-slate-700">
               Current Semester *
-              <select
+              <ModernSelect
                 value={currentSemester}
-                onChange={(e) => setCurrentSemester(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal"
-              >
-                {availableSemesters.map((sem) => (
-                  <option key={sem} value={sem}>
-                    {sem}
-                  </option>
-                ))}
-              </select>
+                onChange={setCurrentSemester}
+                options={availableSemesters}
+                placeholder="Select Semester"
+                className="mt-1.5"
+              />
             </label>
             <label className="block text-xs font-semibold text-slate-700">
               Percentage (Previous Year, 0–100) *
@@ -1012,42 +1002,40 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
             ).map(([label, errKey, val, setter, others]) => (
               <label key={label} className="block text-xs font-semibold text-slate-700">
                 {label}
-                <select
+                <ModernSelect
                   value={val}
-                  onChange={(e) => {
-                    setter(e.target.value)
+                  onChange={(nextVal) => {
+                    setter(nextVal)
                     clearFieldError(errKey)
                   }}
-                  className={fieldErrorClass(Boolean(fieldErrors[errKey]), 'mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal')}
-                >
-                  <option value="">Select Institution</option>
-                  {availableInstitutions.map((inst) => (
-                    <option key={inst} value={inst} disabled={others.includes(inst)}>
-                      {inst}
-                    </option>
-                  ))}
-                </select>
+                  options={availableInstitutions.map((inst) => ({
+                    value: inst,
+                    label: inst,
+                    disabled: others.includes(inst),
+                  }))}
+                  placeholder="Select Institution"
+                  searchPlaceholder="Search institution..."
+                  className="mt-1.5"
+                  buttonClassName={fieldErrorClass(Boolean(fieldErrors[errKey]), '')}
+                />
                 <FieldError message={fieldErrors[errKey]} />
               </label>
             ))}
 
             <label className="block text-xs font-semibold text-slate-700">
               Preferred Department for Exchange Programme *
-              <select
+              <ModernSelect
                 value={preferredDept}
-                onChange={(e) => {
-                  setPreferredDept(e.target.value)
+                onChange={(nextDept) => {
+                  setPreferredDept(nextDept)
                   clearFieldError('preferredDept')
                 }}
-                className={fieldErrorClass(Boolean(fieldErrors.preferredDept), 'mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal')}
-              >
-                <option value="">Select Department</option>
-                {availableDepartments.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
+                options={availableDepartments}
+                placeholder="Select Department"
+                searchPlaceholder="Search department..."
+                className="mt-1.5"
+                buttonClassName={fieldErrorClass(Boolean(fieldErrors.preferredDept), '')}
+              />
               <FieldError message={fieldErrors.preferredDept} />
             </label>
           </div>
@@ -1131,18 +1119,17 @@ export function IdspApplicationPage({ previewMode = false }: { previewMode?: boo
           <label className="block text-xs font-semibold text-slate-700">
             Are you willing to accept an allocation to another participating institution, other than
             the one you applied to, if required by OGEA? *
-            <select
+            <ModernSelect
               value={allocationFlexibility}
-              onChange={(e) => {
-                setAllocationFlexibility(e.target.value as 'Yes' | 'No')
+              onChange={(nextVal) => {
+                setAllocationFlexibility(nextVal as 'Yes' | 'No')
                 clearFieldError('allocationFlexibility')
               }}
-              className={fieldErrorClass(Boolean(fieldErrors.allocationFlexibility), 'mt-1.5 max-w-xs w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal')}
-            >
-              <option value="">Select Yes / No</option>
-              <option value="Yes">Yes</option>
-              <option value="No">No</option>
-            </select>
+              options={['Yes', 'No']}
+              placeholder="Select Yes / No"
+              className="mt-1.5 max-w-xs"
+              buttonClassName={fieldErrorClass(Boolean(fieldErrors.allocationFlexibility), '')}
+            />
             <FieldError message={fieldErrors.allocationFlexibility} />
           </label>
         </section>

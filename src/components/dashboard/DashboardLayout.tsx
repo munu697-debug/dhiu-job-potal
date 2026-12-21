@@ -46,7 +46,7 @@ const ROLE_NAV: Record<AccountRole, NavItem[]> = {
     { label: 'Dashboard', to: '/student/dashboard', icon: Home },
     { label: 'Verification', to: '/student/profile', icon: UserCheck },
     { label: 'Applications', to: '/student/applications', icon: FileText, requiresVerification: true },
-    { label: 'IDSP', to: '/student/idsp', icon: Compass, requiresVerification: true },
+    { label: 'IDSEP', to: '/student/idsp', icon: Compass, requiresVerification: true },
     { label: 'Academic Exchange', to: '/student/exchange', icon: Globe2, requiresVerification: true },
     { label: 'Notifications', to: '/student/notifications', icon: Bell },
   ],

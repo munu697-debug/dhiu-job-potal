@@ -77,8 +77,8 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
       if (mode === 'register') {
         const fullName = String(form.get('full_name') ?? '').trim()
         const phone = String(form.get('phone') ?? '').trim()
-        if (!fullName || password.length < 8) {
-          setMessage('Enter your name and a password of at least 8 characters.')
+        if (!fullName || !phone || password.length < 8) {
+          setMessage('Enter your name, phone number, and a password of at least 8 characters.')
           return
         }
         const { data, error } = await supabase.auth.signUp({
@@ -202,10 +202,11 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
                     />
                   </label>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Phone number (optional)
+                    Phone number
                     <input
                       name="phone"
                       type="tel"
+                      required
                       autoComplete="tel"
                       placeholder="+91"
                       className="mt-1.5 w-full rounded-full border border-slate-200 px-4 py-2.5 text-sm font-normal text-slate-900 placeholder:text-slate-400 focus:border-edu-600 focus:outline-none"

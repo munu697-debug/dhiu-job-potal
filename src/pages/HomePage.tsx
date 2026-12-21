@@ -138,7 +138,7 @@ export function HomePage() {
                     >
                       <option value="/jobs">Find Jobs (Hudawis)</option>
                       <option value="/academic-exchange">Academic Exchange</option>
-                      <option value="/dora">IDSP</option>
+                      <option value="/dora">IDSEP</option>
                     </select>
                   </div>
                 </div>
