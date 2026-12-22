@@ -78,7 +78,7 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
         const fullName = String(form.get('full_name') ?? '').trim()
         const phone = String(form.get('phone') ?? '').trim()
         if (!fullName || !phone || password.length < 8) {
-          setMessage('Enter your name, phone number, and a password of at least 8 characters.')
+          setMessage('Enter your name, WhatsApp number, and a password of at least 8 characters.')
           return
         }
         const { data, error } = await supabase.auth.signUp({
@@ -202,7 +202,7 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
                     />
                   </label>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Phone number
+                    WhatsApp number *
                     <input
                       name="phone"
                       type="tel"

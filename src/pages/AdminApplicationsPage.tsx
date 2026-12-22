@@ -4,6 +4,7 @@ import { Download, FileDown, FileText, MoreVertical } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import { openSignedDocument } from '../services/documents/documentService'
 import { ExportButtons } from '../components/common/ExportButtons'
+import { WhatsAppLink } from '../components/common/WhatsAppLink'
 import { ProgrammeApplicationModal, type ProgrammeModalData } from '../components/common/ProgrammeApplicationModal'
 import { buildProgrammeSections, getProgrammeDisplayTitle } from '../lib/utils/programmeApplicationSections'
 import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
@@ -37,7 +38,7 @@ interface AdminAppRow {
     opportunity_type: string
     institutions: { name: string } | null
   } | null
-  profiles: { full_name: string; email: string } | null
+  profiles: { full_name: string; email: string; phone: string | null } | null
   application_documents?: AdminAppDoc[]
   fallbackCvDoc?: { id: string; original_filename: string; document_type: string } | null
   portfolio?: UnifiedCvProfile | null
@@ -282,6 +283,34 @@ const STATUSES = [
   'withdrawn',
 ] as const
 
+function extractProgrammeWhatsApp(
+  programmeType: 'exchange' | 'idsp' | 'training',
+  formData: unknown,
+): string | null {
+  if (!formData || typeof formData !== 'object') return null
+  const data = formData as Record<string, unknown>
+  if (programmeType === 'exchange') {
+    const student = data.student as Record<string, unknown> | undefined
+    return typeof student?.whatsapp === 'string' && student.whatsapp.trim()
+      ? student.whatsapp.trim()
+      : null
+  }
+  if (programmeType === 'idsp') {
+    const student = data.student as Record<string, unknown> | undefined
+    return typeof student?.contactNo === 'string' && student.contactNo.trim()
+      ? student.contactNo.trim()
+      : null
+  }
+  const contact = data.contact as Record<string, unknown> | undefined
+  if (typeof contact?.whatsapp === 'string' && contact.whatsapp.trim()) {
+    return contact.whatsapp.trim()
+  }
+  if (typeof contact?.mobile === 'string' && contact.mobile.trim()) {
+    return contact.mobile.trim()
+  }
+  return null
+}
+
 function getAdminAppPortfolio(row: AdminAppRow): UnifiedCvProfile | null {
   let portfolio = row.portfolio ?? null
   if (!portfolio && row.applicant_id) {
@@ -303,6 +332,7 @@ function adminAppToSections(row: AdminAppRow): ExportSection[] {
       fields: [
         { label: 'Applicant Name', value: row.profiles?.full_name ?? '—' },
         { label: 'Applicant Email', value: row.profiles?.email ?? '—' },
+        { label: 'WhatsApp Number', value: row.profiles?.phone ?? '—' },
         { label: 'Opportunity', value: row.opportunities?.title ?? '—' },
         { label: 'Opportunity Type', value: row.opportunities?.opportunity_type ?? '—' },
         { label: 'Institution', value: row.opportunities?.institutions?.name ?? '—' },
@@ -343,7 +373,7 @@ export function AdminApplicationsPage() {
     const appsPromise = client
       .from('applications')
       .select(
-        'id,applicant_id,status,submitted_at,opportunities(title,opportunity_type,institutions(name)),profiles!applications_applicant_id_fkey(full_name,email),application_documents(document_id,documents(id,original_filename,document_type))',
+        'id,applicant_id,status,submitted_at,opportunities(title,opportunity_type,institutions(name)),profiles!applications_applicant_id_fkey(full_name,email,phone),application_documents(document_id,documents(id,original_filename,document_type))',
       )
       .order('submitted_at', { ascending: false })
       .limit(100)
@@ -735,6 +765,9 @@ export function AdminApplicationsPage() {
                       </div>
                       <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                         <span>{row.applicant_email}</span>
+                        <WhatsAppLink
+                          number={extractProgrammeWhatsApp(row.programme_type, row.form_data)}
+                        />
                         <span>{row.intake_label}</span>
                         <span>Applied {formatAppliedDate(row.created_at)}</span>
                         <span className="font-semibold text-edu-600">{row.reference_number}</span>
@@ -885,6 +918,7 @@ export function AdminApplicationsPage() {
                       </div>
                       <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                         <span>{row.applicant_email}</span>
+                        <WhatsAppLink number={extractProgrammeWhatsApp('training', row.form_data)} />
                         <span>
                           {row.dhiu_programme} · Intake {row.intake_year}
                         </span>
@@ -990,10 +1024,16 @@ export function AdminApplicationsPage() {
                   <h2 className="mt-1.5 font-display text-lg font-bold text-slate-900">
                     {row.profiles?.full_name ?? 'Applicant'}
                   </h2>
-                  <p className="text-xs text-slate-500">
-                    {row.profiles?.email ?? ''} · Submitted{' '}
-                    {new Date(row.submitted_at).toLocaleDateString()}
-                  </p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                    <span>{row.profiles?.email ?? ''}</span>
+                    {row.profiles?.phone && (
+                      <>
+                        <span>·</span>
+                        <WhatsAppLink number={row.profiles.phone} />
+                      </>
+                    )}
+                    <span>· Submitted {new Date(row.submitted_at).toLocaleDateString()}</span>
+                  </div>
                 </div>
 
                 <div className="relative flex flex-wrap items-center gap-2">

@@ -4,6 +4,7 @@ import { useAuth } from '../features/auth/AuthContext'
 import { supabase } from '../lib/supabase/client'
 import { openSignedDocument } from '../services/documents/documentService'
 import { ExportButtons } from '../components/common/ExportButtons'
+import { WhatsAppLink } from '../components/common/WhatsAppLink'
 import type { ExportSection } from '../lib/utils/exportDetails'
 import { getApplicationStatusBadgeClass } from '../lib/utils/applicationStatus'
 import { unifiedCvToExportSections } from '../lib/utils/unifiedCvExport'
@@ -246,10 +247,15 @@ export function InstitutionApplicationsPage() {
                   <h2 className="mt-2 font-display text-lg font-bold text-slate-900">
                     {app.profiles?.full_name ?? 'Applicant'}
                   </h2>
-                  <p className="text-xs text-slate-500">
-                    {app.profiles?.email ?? ''}
-                    {app.profiles?.phone ? ` · ${app.profiles.phone}` : ''}
-                  </p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                    <span>{app.profiles?.email ?? ''}</span>
+                    {app.profiles?.phone && (
+                      <>
+                        <span>·</span>
+                        <WhatsAppLink number={app.profiles.phone} />
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -369,10 +375,15 @@ export function InstitutionApplicationsPage() {
                 <h2 className="mt-1 font-display text-xl font-bold text-slate-900">
                   {viewingApp.profiles?.full_name ?? 'Applicant'}
                 </h2>
-                <p className="text-xs text-slate-500">
-                  {viewingApp.profiles?.email ?? ''}
-                  {viewingApp.profiles?.phone ? ` · ${viewingApp.profiles.phone}` : ''}
-                </p>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                  <span>{viewingApp.profiles?.email ?? ''}</span>
+                  {viewingApp.profiles?.phone && (
+                    <>
+                      <span>·</span>
+                      <WhatsAppLink number={viewingApp.profiles.phone} />
+                    </>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
