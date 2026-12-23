@@ -1,6 +1,13 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Award, Briefcase, Building2, Eye, EyeOff, GraduationCap, Plane } from 'lucide-react'
+import { ModernSelect } from '../components/common/ModernSelect'
+import {
+  DEFAULT_EXCHANGE_CONFIG,
+  DEFAULT_IDSP_CONFIG,
+  IDSP_INSTITUTIONS,
+  loadProgrammeConfig,
+} from '../data/programmeFormsData'
 import { useAuth } from '../features/auth/AuthContext'
 import { dashboardPath, type RegistrationRole } from '../features/auth/types'
 import { supabase } from '../lib/supabase/client'
@@ -54,9 +61,41 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [institutes, setInstitutes] = useState<string[]>(IDSP_INSTITUTIONS)
+  const [selectedInstitutionOption, setSelectedInstitutionOption] = useState('')
+  const [customInstitutionName, setCustomInstitutionName] = useState('')
   const { session, role, refresh } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+
+  useEffect(() => {
+    if (mode !== 'register') return
+    let active = true
+    void Promise.all([
+      loadProgrammeConfig('idsp', DEFAULT_IDSP_CONFIG),
+      loadProgrammeConfig('exchange', DEFAULT_EXCHANGE_CONFIG),
+    ]).then(([idspRec, exRec]) => {
+      if (!active) return
+      const merged = Array.from(
+        new Set([
+          ...(idspRec.config.institutions ?? IDSP_INSTITUTIONS),
+          ...(exRec.config.institutions ?? []),
+        ]),
+      )
+      if (merged.length > 0) setInstitutes(merged)
+    })
+    return () => {
+      active = false
+    }
+  }, [mode])
+
+  const institutionOptions = useMemo(
+    () => [
+      ...institutes.map((name) => ({ value: name, label: name })),
+      { value: '__other__', label: 'Other (Enter custom institution)' },
+    ],
+    [institutes],
+  )
 
   const from = (location.state as { from?: string } | null)?.from
   const returnTo = from?.startsWith('/') && !from.startsWith('//') ? from : null
@@ -75,10 +114,20 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
     setMessage('')
     try {
       if (mode === 'register') {
-        const fullName = String(form.get('full_name') ?? '').trim()
+        const fullName =
+          selectedRole === 'institution'
+            ? (selectedInstitutionOption === '__other__'
+                ? customInstitutionName
+                : selectedInstitutionOption
+              ).trim()
+            : String(form.get('full_name') ?? '').trim()
         const phone = String(form.get('phone') ?? '').trim()
         if (!fullName || !phone || password.length < 8) {
-          setMessage('Enter your name, WhatsApp number, and a password of at least 8 characters.')
+          setMessage(
+            selectedRole === 'institution' && !fullName
+              ? 'Select an institution from the list or choose Other to type your institution name.'
+              : 'Enter your name, WhatsApp number, and a password of at least 8 characters.',
+          )
           return
         }
         const { data, error } = await supabase.auth.signUp({
@@ -186,21 +235,50 @@ export function AuthEntryPage({ mode }: { mode: 'login' | 'register' }) {
             {mode === 'register' ? (
               <>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    {selectedRole === 'institution' ? 'Institution name' : 'Full name'}
-                    <input
-                      name="full_name"
-                      required
-                      maxLength={160}
-                      autoComplete={selectedRole === 'institution' ? 'organization' : 'name'}
-                      placeholder={
-                        selectedRole === 'institution'
-                          ? 'e.g. Sabeelul Hidaya Islamic College'
-                          : 'Your name'
-                      }
-                      className="mt-1.5 w-full rounded-full border border-slate-200 px-4 py-2.5 text-sm font-normal text-slate-900 placeholder:text-slate-400 focus:border-edu-600 focus:outline-none"
-                    />
-                  </label>
+                  {selectedRole === 'institution' ? (
+                    <div className="block text-xs font-semibold text-slate-700">
+                      <span>Institution name</span>
+                      <div className="mt-1.5">
+                        <ModernSelect
+                          aria-label="Institution name"
+                          value={selectedInstitutionOption}
+                          onChange={(val) => {
+                            setSelectedInstitutionOption(val)
+                            if (val !== '__other__') setCustomInstitutionName('')
+                          }}
+                          options={institutionOptions}
+                          searchable
+                          searchPlaceholder="Search institution..."
+                          placeholder="Select your institution"
+                          buttonClassName="rounded-full px-4 py-2.5 text-sm font-normal"
+                        />
+                      </div>
+                      {selectedInstitutionOption === '__other__' && (
+                        <input
+                          name="custom_institution_name"
+                          required
+                          maxLength={160}
+                          autoComplete="organization"
+                          value={customInstitutionName}
+                          onChange={(e) => setCustomInstitutionName(e.target.value)}
+                          placeholder="Type your institution name..."
+                          className="mt-2 w-full rounded-full border border-edu-200 bg-edu-50/30 px-4 py-2.5 text-sm font-normal text-slate-900 placeholder:text-slate-400 focus:border-edu-600 focus:bg-white focus:outline-none"
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Full name
+                      <input
+                        name="full_name"
+                        required
+                        maxLength={160}
+                        autoComplete="name"
+                        placeholder="Your name"
+                        className="mt-1.5 w-full rounded-full border border-slate-200 px-4 py-2.5 text-sm font-normal text-slate-900 placeholder:text-slate-400 focus:border-edu-600 focus:outline-none"
+                      />
+                    </label>
+                  )}
                   <label className="block text-xs font-semibold text-slate-700">
                     WhatsApp number *
                     <input

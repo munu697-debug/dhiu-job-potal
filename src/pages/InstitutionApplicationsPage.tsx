@@ -113,6 +113,10 @@ export function InstitutionApplicationsPage() {
   const [opportunityFilter, setOpportunityFilter] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [viewingApp, setViewingApp] = useState<InstitutionApplicationRow | null>(null)
+  const [notes, setNotes] = useState<Record<string, string>>({})
+  const [interviewDates, setInterviewDates] = useState<Record<string, string>>({})
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [actionMessage, setActionMessage] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -228,6 +232,54 @@ export function InstitutionApplicationsPage() {
       ? 'All Vacancies'
       : (vacancyOptions.find((v) => v.id === opportunityFilter)?.title ?? 'Selected Vacancy')
 
+  async function updateAppStatus(
+    id: string,
+    newStatus: 'under_review' | 'shortlisted' | 'interview' | 'rejected' | 'accepted',
+  ) {
+    if (!supabase) return
+    const note = (notes[id] ?? '').trim()
+    if (newStatus === 'rejected' && !note) {
+      setError('Please enter a rejection reason in Decision Note before rejecting.')
+      return
+    }
+    const interviewVal = interviewDates[id]
+    if (newStatus === 'interview' && !interviewVal) {
+      setError('Select an interview date and time before scheduling.')
+      return
+    }
+    setBusyId(id)
+    setError('')
+    setActionMessage('')
+    const nextInterviewIso =
+      newStatus === 'interview' && interviewVal
+        ? new Date(interviewVal).toISOString()
+        : null
+    const { error: rpcError } = await supabase.rpc('update_application_status', {
+      p_application_id: id,
+      p_new_status: newStatus,
+      p_notes: note || null,
+      p_interview_at: nextInterviewIso,
+    })
+    if (rpcError) {
+      setError(rpcError.message)
+    } else {
+      setActionMessage(`Application updated to ${newStatus.replace('_', ' ')}.`)
+      setItems((prev) =>
+        prev.map((r) =>
+          r.id === id
+            ? {
+                ...r,
+                status: newStatus,
+                interview_at: nextInterviewIso ?? r.interview_at,
+              }
+            : r,
+        ),
+      )
+      void supabase.functions.invoke('send-notifications').catch(() => {})
+    }
+    setBusyId(null)
+  }
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -307,6 +359,11 @@ export function InstitutionApplicationsPage() {
           {error}
         </p>
       )}
+      {actionMessage && (
+        <p role="status" className="rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-800">
+          {actionMessage}
+        </p>
+      )}
 
       {loading ? (
         <div className="rounded-3xl border border-slate-100 bg-white p-8 text-sm text-slate-500">
@@ -366,7 +423,7 @@ export function InstitutionApplicationsPage() {
                     className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     <Eye className="h-3.5 w-3.5 text-edu-600" />
-                    View Form
+                    View Profile &amp; CV
                   </button>
                   <ExportButtons
                     compact
@@ -443,6 +500,82 @@ export function InstitutionApplicationsPage() {
                   <Calendar className="h-3.5 w-3.5" />
                   Scheduled Interview: {new Date(app.interview_at).toLocaleString()}
                 </p>
+              )}
+
+              {app.status !== 'withdrawn' && (
+                <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Decision Note / Rejection Reason
+                      <input
+                        type="text"
+                        value={notes[app.id] ?? ''}
+                        onChange={(e) =>
+                          setNotes((prev) => ({ ...prev, [app.id]: e.target.value }))
+                        }
+                        placeholder="Required for Reject; optional otherwise..."
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none"
+                      />
+                    </label>
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Interview Date &amp; Time (for Interview action)
+                      <input
+                        type="datetime-local"
+                        value={interviewDates[app.id] ?? ''}
+                        onChange={(e) =>
+                          setInterviewDates((prev) => ({
+                            ...prev,
+                            [app.id]: e.target.value,
+                          }))
+                        }
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-normal focus:border-edu-600 focus:outline-none"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void updateAppStatus(app.id, 'under_review')}
+                      className="rounded-full border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      Under Review
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void updateAppStatus(app.id, 'shortlisted')}
+                      className="rounded-full bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
+                    >
+                      Shortlist
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void updateAppStatus(app.id, 'interview')}
+                      className="rounded-full bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                    >
+                      Schedule Interview
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void updateAppStatus(app.id, 'accepted')}
+                      className="rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      Approve / Accept
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void updateAppStatus(app.id, 'rejected')}
+                      className="rounded-full border border-red-200 px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                </div>
               )}
 
             </article>
