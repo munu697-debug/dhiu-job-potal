@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Briefcase, CalendarPlus, CheckCircle2, Clock, Plus, RotateCcw, Trash2, X, XCircle } from 'lucide-react'
+import { Briefcase, CalendarPlus, CheckCircle2, Clock, Plus, RotateCcw, Search, Trash2, X, XCircle } from 'lucide-react'
 import { ModernDatePicker } from '../components/common/ModernDatePicker'
 import { supabase } from '../lib/supabase/client'
 import { OPPORTUNITY_TYPE_LABELS } from '../lib/permissions/eligibility'
@@ -33,6 +33,7 @@ interface AdminOpportunityRow {
   deadline: string | null
   review_notes: string | null
   created_at: string
+  organization_name: string | null
   institutions: { name: string } | null
 }
 
@@ -48,6 +49,10 @@ export function AdminOpportunitiesPage() {
   const [items, setItems] = useState<AdminOpportunityRow[]>([])
   const [approvedInsts, setApprovedInsts] = useState<{ id: string; name: string }[]>([])
   const [filter, setFilter] = useState<OpportunityStatus | 'all'>('pending_review')
+  const [typeFilter, setTypeFilter] = useState<OpportunityType | 'all'>('all')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [selectedInstId, setSelectedInstId] = useState('')
+  const [customOrgName, setCustomOrgName] = useState('')
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -116,7 +121,7 @@ export function AdminOpportunitiesPage() {
       supabase
         .from('opportunities')
         .select(
-          'id,title,opportunity_type,location,work_mode,description,status,deadline,review_notes,created_at,institutions(name)',
+          'id,title,opportunity_type,location,work_mode,description,status,deadline,review_notes,created_at,organization_name,institutions(name)',
         )
         .order('created_at', { ascending: false })
         .limit(100),
@@ -185,8 +190,12 @@ export function AdminOpportunitiesPage() {
     setError('')
     setMessage('')
 
+    const instId = String(form.get('institution_id') ?? '').trim()
+    const orgName = String(form.get('organization_name') ?? '').trim()
+
     const { error: rpcError } = await supabase.rpc('admin_create_opportunity', {
-      p_institution_id: String(form.get('institution_id') ?? ''),
+      p_institution_id: instId || null,
+      p_organization_name: instId ? null : orgName || null,
       p_opportunity_type: String(form.get('opportunity_type') ?? 'job'),
       p_category: String(form.get('category') ?? 'General'),
       p_title: String(form.get('title') ?? '').trim(),
@@ -204,6 +213,8 @@ export function AdminOpportunitiesPage() {
       setMessage('Opportunity created and published.')
       setShowAdd(false)
       setFilter('published')
+      setSelectedInstId('')
+      setCustomOrgName('')
       formEl.reset()
       await reload()
     }
@@ -282,8 +293,18 @@ export function AdminOpportunitiesPage() {
     setBusyId(null)
   }
 
-  const visible =
-    filter === 'all' ? items : items.filter((item) => item.status === filter)
+  const q = searchQuery.trim().toLowerCase()
+  const visible = items.filter((item) => {
+    if (filter !== 'all' && item.status !== filter) return false
+    if (typeFilter !== 'all' && item.opportunity_type !== typeFilter) return false
+    if (!q) return true
+    const instLabel = (item.institutions?.name ?? item.organization_name ?? '').toLowerCase()
+    return (
+      item.title.toLowerCase().includes(q) ||
+      item.location.toLowerCase().includes(q) ||
+      instLabel.includes(q)
+    )
+  })
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -345,14 +366,28 @@ export function AdminOpportunitiesPage() {
             <form onSubmit={handleCreateOpportunity} className="space-y-4">
               <input type="hidden" name="opportunity_type" value="job" />
               <div className="grid gap-3 sm:grid-cols-2">
-                <select name="institution_id" required className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm">
-                  <option value="">Select Approved Institution *</option>
+                <select
+                  name="institution_id"
+                  value={selectedInstId}
+                  onChange={(e) => setSelectedInstId(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm"
+                >
+                  <option value="">No Institution / External Organization</option>
                   {approvedInsts.map((inst) => (
                     <option key={inst.id} value={inst.id}>
                       {inst.name}
                     </option>
                   ))}
                 </select>
+                {!selectedInstId && (
+                  <input
+                    name="organization_name"
+                    value={customOrgName}
+                    onChange={(e) => setCustomOrgName(e.target.value)}
+                    placeholder="Organization / Employer Name (optional)"
+                    className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                  />
+                )}
                 <input name="title" required minLength={3} placeholder="Job Title *" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
                 <input name="category" required defaultValue="General" placeholder="Category (e.g. Islamic Education)" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
                 <input name="location" required placeholder="Location *" className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
@@ -494,7 +529,32 @@ export function AdminOpportunitiesPage() {
 
               <div className="space-y-2 rounded-2xl bg-slate-50 p-4">
                 <p className="text-xs font-bold text-slate-800">Partner Universities</p>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-center">
+        <label className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search job title, location, or institution..."
+            className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-3 text-xs text-slate-800 focus:border-edu-600 focus:bg-white focus:outline-none"
+          />
+        </label>
+        <select
+          aria-label="Filter by opportunity type"
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value as OpportunityType | 'all')}
+          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 focus:border-edu-600 focus:outline-none sm:w-52"
+        >
+          <option value="all">All Types</option>
+          <option value="job">Job</option>
+          <option value="dora">Dora / Training</option>
+          <option value="exchange">Exchange</option>
+          <option value="internship">Internship</option>
+        </select>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
                   {exchangeCfg.config.universities.map((u) => (
                     <span
                       key={u}
@@ -770,7 +830,32 @@ export function AdminOpportunitiesPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-center">
+        <label className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search job title, location, or institution..."
+            className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-3 text-xs text-slate-800 focus:border-edu-600 focus:bg-white focus:outline-none"
+          />
+        </label>
+        <select
+          aria-label="Filter by opportunity type"
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value as OpportunityType | 'all')}
+          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 focus:border-edu-600 focus:outline-none sm:w-52"
+        >
+          <option value="all">All Types</option>
+          <option value="job">Job</option>
+          <option value="dora">Dora / Training</option>
+          <option value="exchange">Exchange</option>
+          <option value="internship">Internship</option>
+        </select>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   disabled={savingCfg}
@@ -1408,6 +1493,31 @@ export function AdminOpportunitiesPage() {
         </div>
       )}
 
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-center">
+        <label className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search job title, location, or institution..."
+            className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-3 text-xs text-slate-800 focus:border-edu-600 focus:bg-white focus:outline-none"
+          />
+        </label>
+        <select
+          aria-label="Filter by opportunity type"
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value as OpportunityType | 'all')}
+          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 focus:border-edu-600 focus:outline-none sm:w-52"
+        >
+          <option value="all">All Types</option>
+          <option value="job">Job</option>
+          <option value="dora">Dora / Training</option>
+          <option value="exchange">Exchange</option>
+          <option value="internship">Internship</option>
+        </select>
+      </div>
+
       <div className="flex flex-wrap gap-2">
         {TABS.map((tab) => {
           const count =
@@ -1468,7 +1578,7 @@ export function AdminOpportunitiesPage() {
                         {OPPORTUNITY_TYPE_LABELS[opp.opportunity_type]}
                       </span>
                       <span className="text-xs font-medium text-slate-500">
-                        {opp.institutions?.name ?? 'Institution'}
+                        {opp.institutions?.name ?? opp.organization_name ?? 'Direct / External'}
                       </span>
                     </div>
                     <h2 className="mt-1 font-display text-lg font-bold text-slate-900">

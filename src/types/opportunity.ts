@@ -31,7 +31,7 @@ export interface Institution {
 export interface Opportunity {
   id: string
   slug: string
-  institutionId: string
+  institutionId: string | null
   institutionName: string
   institutionShortCode: string
   institutionType: InstitutionType

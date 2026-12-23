@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Calendar, Download, Eye, Users, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Calendar, Download, Eye, Search, Users, X } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthContext'
 import { supabase } from '../lib/supabase/client'
 import { openSignedDocument } from '../services/documents/documentService'
@@ -81,11 +81,37 @@ function institutionAppToSections(app: InstitutionApplicationRow): ExportSection
   ]
 }
 
+function institutionAppToExcelRow(app: InstitutionApplicationRow) {
+  const portfolio = getApplicantPortfolio(app)
+  return {
+    'Applicant Name': app.profiles?.full_name ?? '',
+    Email: app.profiles?.email ?? '',
+    Phone: app.profiles?.phone ?? '',
+    'Vacancy / Job Title': app.opportunities?.title ?? '',
+    'Opportunity Type': app.opportunities?.opportunity_type ?? '',
+    Status: app.status.replace('_', ' '),
+    'Submitted On': new Date(app.submitted_at).toLocaleString(),
+    'Interview Scheduled': app.interview_at
+      ? new Date(app.interview_at).toLocaleString()
+      : 'Not scheduled',
+    'DHIU ID': app.hudawiMeta?.dhiuId ?? '',
+    'Graduation Year': app.hudawiMeta?.graduationYear ?? '',
+    Verified: app.hudawiMeta?.verified ? 'Yes' : 'No',
+    'UG Campus': portfolio?.ugCampus ?? '',
+    'PG Department': portfolio?.pgDepartment ?? '',
+    District: portfolio?.personal?.district ?? '',
+    State: portfolio?.personal?.state ?? '',
+    'Cover Letter': app.cover_letter ?? '',
+  }
+}
+
 export function InstitutionApplicationsPage() {
   const { session } = useAuth()
   const userId = session?.user.id
   const [items, setItems] = useState<InstitutionApplicationRow[]>([])
   const [filter, setFilter] = useState<string>('all')
+  const [opportunityFilter, setOpportunityFilter] = useState<string>('all')
+  const [searchQuery, setSearchQuery] = useState('')
   const [viewingApp, setViewingApp] = useState<InstitutionApplicationRow | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -170,8 +196,37 @@ export function InstitutionApplicationsPage() {
     void Promise.resolve().then(reload)
   }, [reload])
 
-  const visible =
-    filter === 'all' ? items : items.filter((item) => item.status === filter)
+  const vacancyOptions = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const item of items) {
+      if (item.opportunity_id && !map.has(item.opportunity_id)) {
+        map.set(item.opportunity_id, item.opportunities?.title ?? 'Opportunity')
+      }
+    }
+    return Array.from(map.entries()).map(([id, title]) => ({ id, title }))
+  }, [items])
+
+  const visible = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return items.filter((item) => {
+      if (filter !== 'all' && item.status !== filter) return false
+      if (opportunityFilter !== 'all' && item.opportunity_id !== opportunityFilter) {
+        return false
+      }
+      if (!q) return true
+      return (
+        (item.profiles?.full_name ?? '').toLowerCase().includes(q) ||
+        (item.profiles?.email ?? '').toLowerCase().includes(q) ||
+        (item.profiles?.phone ?? '').toLowerCase().includes(q) ||
+        (item.opportunities?.title ?? '').toLowerCase().includes(q)
+      )
+    })
+  }, [items, filter, opportunityFilter, searchQuery])
+
+  const selectedVacancyTitle =
+    opportunityFilter === 'all'
+      ? 'All Vacancies'
+      : (vacancyOptions.find((v) => v.id === opportunityFilter)?.title ?? 'Selected Vacancy')
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -184,12 +239,44 @@ export function InstitutionApplicationsPage() {
 
         {visible.length > 0 && (
           <ExportButtons
-            filename="institution-applicants-report"
+            filename={
+              opportunityFilter === 'all'
+                ? 'institution-applicants-report'
+                : `applicants-${selectedVacancyTitle}`
+            }
             title="Institution Applicants Report"
-            subtitle={`Filter: ${filter} (${visible.length} applicant(s))`}
+            subtitle={`Vacancy: ${selectedVacancyTitle} · Status: ${filter} (${visible.length} applicant(s))`}
             sections={() => visible.flatMap(institutionAppToSections)}
+            excelRows={() => visible.map(institutionAppToExcelRow)}
+            excelSheetName="Applicants"
           />
         )}
+      </div>
+
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-center">
+        <label className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search applicant name, email, phone, or job title..."
+            className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-3 text-xs text-slate-800 focus:border-edu-600 focus:bg-white focus:outline-none"
+          />
+        </label>
+        <select
+          aria-label="Filter by vacancy"
+          value={opportunityFilter}
+          onChange={(e) => setOpportunityFilter(e.target.value)}
+          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 focus:border-edu-600 focus:outline-none sm:w-72"
+        >
+          <option value="all">All Vacancies ({items.length})</option>
+          {vacancyOptions.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.title}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="flex flex-wrap gap-2">

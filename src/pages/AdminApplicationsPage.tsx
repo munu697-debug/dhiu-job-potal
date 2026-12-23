@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, FileDown, FileText, MoreVertical } from 'lucide-react'
+import { Download, FileDown, FileText, MoreVertical, Search } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import { openSignedDocument } from '../services/documents/documentService'
 import { ExportButtons } from '../components/common/ExportButtons'
@@ -30,12 +30,15 @@ interface AdminAppDoc {
 
 interface AdminAppRow {
   id: string
+  opportunity_id: string
   applicant_id: string
   status: string
   submitted_at: string
   opportunities: {
+    id: string
     title: string
     opportunity_type: string
+    organization_name: string | null
     institutions: { name: string } | null
   } | null
   profiles: { full_name: string; email: string; phone: string | null } | null
@@ -324,6 +327,14 @@ function getAdminAppPortfolio(row: AdminAppRow): UnifiedCvProfile | null {
   return portfolio
 }
 
+function getAdminAppInstitutionLabel(row: AdminAppRow): string {
+  return (
+    row.opportunities?.institutions?.name ??
+    row.opportunities?.organization_name ??
+    'Direct / External'
+  )
+}
+
 function adminAppToSections(row: AdminAppRow): ExportSection[] {
   const portfolio = getAdminAppPortfolio(row)
   return [
@@ -335,7 +346,7 @@ function adminAppToSections(row: AdminAppRow): ExportSection[] {
         { label: 'WhatsApp Number', value: row.profiles?.phone ?? '—' },
         { label: 'Opportunity', value: row.opportunities?.title ?? '—' },
         { label: 'Opportunity Type', value: row.opportunities?.opportunity_type ?? '—' },
-        { label: 'Institution', value: row.opportunities?.institutions?.name ?? '—' },
+        { label: 'Institution / Organization', value: getAdminAppInstitutionLabel(row) },
         { label: 'Status', value: row.status.replace('_', ' ') },
         { label: 'Submitted On', value: new Date(row.submitted_at).toLocaleString() },
       ],
@@ -344,12 +355,35 @@ function adminAppToSections(row: AdminAppRow): ExportSection[] {
   ]
 }
 
+function adminAppToExcelRow(row: AdminAppRow) {
+  const portfolio = getAdminAppPortfolio(row)
+  return {
+    'Applicant Name': row.profiles?.full_name ?? '',
+    Email: row.profiles?.email ?? '',
+    Phone: row.profiles?.phone ?? '',
+    'Vacancy / Job Title': row.opportunities?.title ?? '',
+    'Opportunity Type': row.opportunities?.opportunity_type ?? '',
+    'Institution / Organization': getAdminAppInstitutionLabel(row),
+    Status: row.status.replace('_', ' '),
+    'Submitted On': new Date(row.submitted_at).toLocaleString(),
+    'DHIU ID': row.hudawiMeta?.dhiuId ?? '',
+    'Graduation Year': row.hudawiMeta?.graduationYear ?? '',
+    Verified: row.hudawiMeta?.verified ? 'Yes' : 'No',
+    'UG Campus': portfolio?.ugCampus ?? '',
+    'PG Department': portfolio?.pgDepartment ?? '',
+    District: portfolio?.personal?.district ?? '',
+    State: portfolio?.personal?.state ?? '',
+  }
+}
+
 export function AdminApplicationsPage() {
   const [tab, setTab] = useState<'opportunities' | 'exchange' | 'idsp' | 'training'>('opportunities')
   const [items, setItems] = useState<AdminAppRow[]>([])
   const [progItems, setProgItems] = useState<ProgrammeAdminRow[]>([])
   const [trainingItems, setTrainingItems] = useState<TrainingAppRow[]>([])
   const [filter, setFilter] = useState<string>('all')
+  const [opportunityFilter, setOpportunityFilter] = useState<string>('all')
+  const [searchQuery, setSearchQuery] = useState('')
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [draftStatuses, setDraftStatuses] = useState<Record<string, string>>({})
@@ -373,7 +407,7 @@ export function AdminApplicationsPage() {
     const appsPromise = client
       .from('applications')
       .select(
-        'id,applicant_id,status,submitted_at,opportunities(title,opportunity_type,institutions(name)),profiles!applications_applicant_id_fkey(full_name,email,phone),application_documents(document_id,documents(id,original_filename,document_type))',
+        'id,opportunity_id,applicant_id,status,submitted_at,opportunities(id,title,opportunity_type,organization_name,institutions(name)),profiles!applications_applicant_id_fkey(full_name,email,phone),application_documents(document_id,documents(id,original_filename,document_type))',
       )
       .order('submitted_at', { ascending: false })
       .limit(100)
@@ -588,10 +622,38 @@ export function AdminApplicationsPage() {
   )
   const activeProgItems = tab === 'exchange' ? exchangeItems : idspItems
 
-  const visible = useMemo(
-    () => (filter === 'all' ? items : items.filter((i) => i.status === filter)),
-    [filter, items],
-  )
+  const vacancyOptions = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const item of items) {
+      if (item.opportunity_id && !map.has(item.opportunity_id)) {
+        map.set(item.opportunity_id, item.opportunities?.title ?? 'Opportunity')
+      }
+    }
+    return Array.from(map.entries()).map(([id, title]) => ({ id, title }))
+  }, [items])
+
+  const visible = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return items.filter((i) => {
+      if (filter !== 'all' && i.status !== filter) return false
+      if (opportunityFilter !== 'all' && i.opportunity_id !== opportunityFilter) {
+        return false
+      }
+      if (!q) return true
+      return (
+        (i.profiles?.full_name ?? '').toLowerCase().includes(q) ||
+        (i.profiles?.email ?? '').toLowerCase().includes(q) ||
+        (i.profiles?.phone ?? '').toLowerCase().includes(q) ||
+        (i.opportunities?.title ?? '').toLowerCase().includes(q) ||
+        getAdminAppInstitutionLabel(i).toLowerCase().includes(q)
+      )
+    })
+  }, [filter, opportunityFilter, searchQuery, items])
+
+  const selectedVacancyTitle =
+    opportunityFilter === 'all'
+      ? 'All Vacancies'
+      : (vacancyOptions.find((v) => v.id === opportunityFilter)?.title ?? 'Selected Vacancy')
 
   function renderDecisionSection(
     id: string,
@@ -678,10 +740,16 @@ export function AdminApplicationsPage() {
 
         {tab === 'opportunities' && visible.length > 0 && (
           <ExportButtons
-            filename="dhiu-applications-report"
+            filename={
+              opportunityFilter === 'all'
+                ? 'dhiu-applications-report'
+                : `dhiu-applicants-${selectedVacancyTitle}`
+            }
             title="Applications Overview Report"
-            subtitle={`Filter: ${filter} (${visible.length} application(s))`}
+            subtitle={`Vacancy: ${selectedVacancyTitle} · Status: ${filter} (${visible.length} application(s))`}
             sections={() => visible.flatMap(adminAppToSections)}
+            excelRows={() => visible.map(adminAppToExcelRow)}
+            excelSheetName="Applicants"
           />
         )}
       </div>
@@ -978,6 +1046,32 @@ export function AdminApplicationsPage() {
         )
       ) : (
         <>
+          <div className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-center">
+            <label className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search applicant name, email, phone, job, or institution..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-3 text-xs text-slate-800 focus:border-edu-600 focus:bg-white focus:outline-none"
+              />
+            </label>
+            <select
+              aria-label="Filter by vacancy"
+              value={opportunityFilter}
+              onChange={(e) => setOpportunityFilter(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 focus:border-edu-600 focus:outline-none sm:w-72"
+            >
+              <option value="all">All Vacancies ({items.length})</option>
+              {vacancyOptions.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="flex flex-wrap gap-2">
         {STATUSES.map((s) => (
           <button
@@ -1018,7 +1112,7 @@ export function AdminApplicationsPage() {
                       {row.opportunities?.title ?? 'Opportunity'}
                     </span>
                     <span className="text-xs text-slate-500">
-                      {row.opportunities?.institutions?.name ?? 'Institution'}
+                      {getAdminAppInstitutionLabel(row)}
                     </span>
                   </div>
                   <h2 className="mt-1.5 font-display text-lg font-bold text-slate-900">

@@ -163,3 +163,41 @@ export function downloadWordReport(
   document.body.removeChild(link)
   URL.revokeObjectURL(url)
 }
+
+export type ExcelCellValue = string | number | boolean | null | undefined
+
+export async function downloadExcelReport(
+  filename: string,
+  sheetName: string,
+  rows: Record<string, ExcelCellValue>[],
+) {
+  const XLSX = await import('xlsx')
+  const normalizedRows = rows.map((row) => {
+    const out: Record<string, string | number | boolean> = {}
+    for (const [key, val] of Object.entries(row)) {
+      if (val === null || val === undefined || val === '') {
+        out[key] = '—'
+      } else {
+        out[key] = val
+      }
+    }
+    return out
+  })
+
+  const ws = XLSX.utils.json_to_sheet(normalizedRows)
+  const keys = Object.keys(normalizedRows[0] ?? {})
+  if (keys.length > 0) {
+    ws['!cols'] = keys.map((key) => {
+      const maxLen = Math.max(
+        key.length,
+        ...normalizedRows.map((r) => String(r[key] ?? '').length),
+      )
+      return { wch: Math.min(Math.max(maxLen + 2, 12), 48) }
+    })
+  }
+
+  const wb = XLSX.utils.book_new()
+  const safeSheet = sheetName.replace(/[\\/?*[\]:]/g, '').slice(0, 31) || 'Report'
+  XLSX.utils.book_append_sheet(wb, ws, safeSheet)
+  XLSX.writeFile(wb, `${safeFilename(filename)}.xlsx`)
+}

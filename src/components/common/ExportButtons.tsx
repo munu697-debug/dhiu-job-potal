@@ -1,7 +1,9 @@
-import { FileDown, FileText } from 'lucide-react'
+import { FileDown, FileSpreadsheet, FileText } from 'lucide-react'
 import {
+  downloadExcelReport,
   downloadPdfReport,
   downloadWordReport,
+  type ExcelCellValue,
   type ExportSection,
 } from '../../lib/utils/exportDetails'
 import {
@@ -21,6 +23,8 @@ interface ExportButtonsProps {
   subtitle: string
   sections: () => ExportSection[]
   cvExport?: () => CvExportPayload | null
+  excelRows?: () => Record<string, ExcelCellValue>[]
+  excelSheetName?: string
   compact?: boolean
 }
 
@@ -30,6 +34,8 @@ export function ExportButtons({
   subtitle,
   sections,
   cvExport,
+  excelRows,
+  excelSheetName = 'Applicants',
   compact = false,
 }: ExportButtonsProps) {
   const btnClass = compact
@@ -62,8 +68,24 @@ export function ExportButtons({
     downloadWordReport(filename, title, subtitle, sections())
   }
 
+  const handleExcel = () => {
+    if (!excelRows) return
+    void downloadExcelReport(filename, excelSheetName, excelRows())
+  }
+
   return (
     <div className="inline-flex flex-wrap items-center gap-1.5">
+      {excelRows && (
+        <button
+          type="button"
+          onClick={handleExcel}
+          className={btnClass}
+          title="Download Excel (.xlsx)"
+        >
+          <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+          <span>{compact ? 'Excel' : 'Download Excel'}</span>
+        </button>
+      )}
       <button
         type="button"
         onClick={handlePdf}

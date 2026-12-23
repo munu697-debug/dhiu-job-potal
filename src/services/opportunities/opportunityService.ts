@@ -10,7 +10,8 @@ import type {
 interface RawOpportunityRow {
   id: string
   slug: string
-  institution_id: string
+  institution_id: string | null
+  organization_name?: string | null
   opportunity_type: OpportunityType
   category: string
   title: string
@@ -41,7 +42,9 @@ function shortCodeFromName(name: string): string {
 }
 
 function mapOpportunity(row: RawOpportunityRow): Opportunity {
-  const instName = row.institutions?.name ?? 'DHIU Partner Institution'
+  const instName =
+    row.institutions?.name ??
+    (row.organization_name?.trim() || 'Direct / External Listing')
   const cleanDesc = row.description.trim()
   const summary =
     cleanDesc.length > 140 ? `${cleanDesc.slice(0, 137)}...` : cleanDesc
@@ -52,7 +55,7 @@ function mapOpportunity(row: RawOpportunityRow): Opportunity {
     institutionId: row.institution_id,
     institutionName: instName,
     institutionShortCode: shortCodeFromName(instName),
-    institutionType: row.institutions?.institution_type ?? 'institute',
+    institutionType: row.institutions?.institution_type ?? 'other',
     opportunityType: row.opportunity_type,
     category: row.category,
     title: row.title,
@@ -122,7 +125,7 @@ export async function fetchPublishedOpportunities(options?: {
     let query = supabase
       .from('opportunities')
       .select(
-        'id,slug,institution_id,opportunity_type,category,title,description,location,work_mode,compensation,eligible_roles,requirements,deadline,published_at,created_at,institutions(name,institution_type)',
+        'id,slug,institution_id,organization_name,opportunity_type,category,title,description,location,work_mode,compensation,eligible_roles,requirements,deadline,published_at,created_at,institutions(name,institution_type)',
       )
       .eq('status', 'published')
       .order('published_at', { ascending: false, nullsFirst: false })
@@ -153,7 +156,7 @@ export async function fetchPublishedOpportunityBySlug(
   const { data, error } = await supabase
     .from('opportunities')
     .select(
-      'id,slug,institution_id,opportunity_type,category,title,description,location,work_mode,compensation,eligible_roles,requirements,deadline,published_at,created_at,institutions(name,institution_type)',
+      'id,slug,institution_id,organization_name,opportunity_type,category,title,description,location,work_mode,compensation,eligible_roles,requirements,deadline,published_at,created_at,institutions(name,institution_type)',
     )
     .eq('slug', slug)
     .eq('status', 'published')
