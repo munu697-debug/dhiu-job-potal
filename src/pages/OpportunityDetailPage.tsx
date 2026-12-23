@@ -281,10 +281,6 @@ export function OpportunityDetailPage() {
                 Eligibility &amp; Application
               </div>
 
-              <p className="mt-3 text-xs text-slate-600">
-                Eligible DHIU user categories for this opportunity type:
-              </p>
-
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {opportunity.eligibleRoles.map((r) => (
                   <span
@@ -303,9 +299,6 @@ export function OpportunityDetailPage() {
                       <Lock className="h-4 w-4 text-edu-600" />
                       Sign In Required
                     </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                      Only verified, eligible users can submit applications.
-                    </p>
                     <div className="mt-4 flex flex-col gap-2">
                       <Link
                         to="/login"
