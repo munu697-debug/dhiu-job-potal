@@ -21,6 +21,12 @@ import {
   OPPORTUNITY_TYPE_LABELS,
   ROLE_LABELS,
 } from '../lib/permissions/eligibility'
+import { loadVerificationSettings } from '../lib/settings/verificationSettings'
+import {
+  getUnifiedCvStorageKey,
+  isUnifiedCvComplete,
+} from '../lib/utils/unifiedCvPdf'
+import type { UnifiedCvProfile } from '../types/unifiedCv'
 import type { ApplicantRole, Opportunity } from '../types/opportunity'
 
 function applicationsPathForRole(role: string | null): string {
@@ -91,7 +97,7 @@ export function OpportunityDetailPage() {
         return
       }
 
-      const [verRes, appRes, docsList] = await Promise.all([
+      const [verRes, appRes, docsList, verSettings] = await Promise.all([
         client
           .from(role === 'hudawi' ? 'hudawi_profiles' : 'student_profiles')
           .select('verification_status')
@@ -104,10 +110,11 @@ export function OpportunityDetailPage() {
           .eq('applicant_id', userId)
           .maybeSingle(),
         listMyDocuments(),
+        loadVerificationSettings(),
       ])
 
       if (!active) return
-      setVerified(verRes.data?.verification_status === 'approved')
+      setVerified(!verSettings.userVerificationRequired || verRes.data?.verification_status === 'approved')
       setExistingStatus(appRes.data?.status ?? null)
       setSavedDocs(docsList)
       const defaultCv = docsList.find((d) => d.document_type === 'cv') ?? docsList[0]
@@ -120,9 +127,24 @@ export function OpportunityDetailPage() {
     }
   }, [userId, oppId, role])
 
+  const isHudawiJob = role === 'hudawi' && opportunity?.opportunityType === 'job'
+  const hudawiCvComplete = (() => {
+    if (!isHudawiJob || !userId) return true
+    try {
+      const raw = localStorage.getItem(getUnifiedCvStorageKey(userId))
+      return isUnifiedCvComplete(raw ? (JSON.parse(raw) as UnifiedCvProfile) : null)
+    } catch {
+      return false
+    }
+  })()
+
   async function handleApply(e: FormEvent) {
     e.preventDefault()
     if (!supabase || !opportunity) return
+    if (isHudawiJob && !hudawiCvComplete) {
+      setError('Please complete your CV Profile in Profile Studio before applying for a job.')
+      return
+    }
     setBusy(true)
     setError('')
     setNotice('')
@@ -336,8 +358,36 @@ export function OpportunityDetailPage() {
                       Track My Applications
                     </Link>
                   </div>
+                ) : isHudawiJob && !hudawiCvComplete ? (
+                  <div className="space-y-3">
+                    <p className="text-xs font-semibold text-amber-900">
+                      CV Profile Required
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      Hudawi applicants must complete their CV Profile in Profile Studio before applying for a job.
+                    </p>
+                    <Link
+                      to="/hudawi/cv"
+                      className="inline-block w-full rounded-full bg-edu-600 px-4 py-2.5 text-center text-xs font-semibold text-white hover:bg-edu-700"
+                    >
+                      Complete CV Profile
+                    </Link>
+                  </div>
                 ) : (
                   <form onSubmit={handleApply} className="space-y-3">
+                    {isHudawiJob && (
+                      <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs">
+                        <span className="font-semibold text-emerald-800">
+                          CV Profile Ready
+                        </span>
+                        <Link
+                          to="/hudawi/cv"
+                          className="font-semibold text-edu-600 hover:underline"
+                        >
+                          Edit CV Profile
+                        </Link>
+                      </div>
+                    )}
                     <div>
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold text-slate-700">

@@ -37,6 +37,11 @@ import {
   OPPORTUNITY_TYPE_LABELS,
   ROLE_LABELS,
 } from '../lib/permissions/eligibility'
+import {
+  getUnifiedCvStorageKey,
+  isUnifiedCvComplete,
+} from '../lib/utils/unifiedCvPdf'
+import type { UnifiedCvProfile } from '../types/unifiedCv'
 import type { InstitutionType, Opportunity, OpportunityType } from '../types/opportunity'
 
 interface OpportunityDirectoryPageProps {
@@ -100,9 +105,25 @@ export function OpportunityDirectoryPage({
     return () => { active = false }
   }, [inDashboard, session?.user.id, selectedOpp?.id])
 
+  const isHudawiJobModal =
+    role === 'hudawi' && selectedOpp?.opportunityType === 'job'
+  const hudawiCvComplete = (() => {
+    if (!isHudawiJobModal || !session?.user.id) return true
+    try {
+      const raw = localStorage.getItem(getUnifiedCvStorageKey(session.user.id))
+      return isUnifiedCvComplete(raw ? (JSON.parse(raw) as UnifiedCvProfile) : null)
+    } catch {
+      return false
+    }
+  })()
+
   async function handleModalApply(e: FormEvent) {
     e.preventDefault()
     if (!supabase || !selectedOpp) return
+    if (isHudawiJobModal && !hudawiCvComplete) {
+      setApplyError('Please complete your CV Profile before applying for a job.')
+      return
+    }
     setApplying(true)
     setApplyError('')
     setApplySuccess('')
@@ -907,11 +928,44 @@ export function OpportunityDirectoryPage({
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
                     <span>{applySuccess}</span>
                   </div>
+                ) : isHudawiJobModal && !hudawiCvComplete ? (
+                  <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+                    <p className="text-xs font-bold text-amber-900">
+                      CV Profile Required for Job Applications
+                    </p>
+                    <p className="text-xs text-amber-800">
+                      Please complete your CV Profile in Profile Studio before applying for this job.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedOpp(null)
+                        navigate('/hudawi/cv')
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700"
+                    >
+                      Complete CV Profile
+                    </button>
+                  </div>
                 ) : (
                   <form onSubmit={handleModalApply} className="space-y-3 border-t border-slate-100 pt-4">
-                    <h3 className="font-display text-sm font-bold text-slate-900">
-                      Submit Application
-                    </h3>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display text-sm font-bold text-slate-900">
+                        Submit Application
+                      </h3>
+                      {isHudawiJobModal && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedOpp(null)
+                            navigate('/hudawi/cv')
+                          }}
+                          className="rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                        >
+                          CV Profile Ready · Edit
+                        </button>
+                      )}
+                    </div>
                     {myDocs.length > 0 && (
                       <label className="block text-xs font-semibold text-slate-700">
                         Attach Saved CV / Document

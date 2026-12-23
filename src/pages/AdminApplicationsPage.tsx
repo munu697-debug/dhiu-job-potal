@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, FileDown, FileText, MoreVertical, Search } from 'lucide-react'
+import { Download, FileDown, FileSpreadsheet, FileText, MoreVertical, Search } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import { openSignedDocument } from '../services/documents/documentService'
 import { ExportButtons } from '../components/common/ExportButtons'
@@ -11,6 +11,7 @@ import { downloadProgrammeFormPdf } from '../lib/utils/programmeFormPdf'
 import { getApplicationStatusBadgeClass } from '../lib/utils/applicationStatus'
 import { IDSP_DEPARTMENTS } from '../data/programmeFormsData'
 import {
+  downloadExcelReport,
   downloadPdfReport,
   downloadWordReport,
   type ExportSection,
@@ -383,6 +384,7 @@ export function AdminApplicationsPage() {
   const [trainingItems, setTrainingItems] = useState<TrainingAppRow[]>([])
   const [filter, setFilter] = useState<string>('all')
   const [opportunityFilter, setOpportunityFilter] = useState<string>('all')
+  const [viewAllApplicants, setViewAllApplicants] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
@@ -623,14 +625,44 @@ export function AdminApplicationsPage() {
   const activeProgItems = tab === 'exchange' ? exchangeItems : idspItems
 
   const vacancyOptions = useMemo(() => {
-    const map = new Map<string, string>()
+    const map = new Map<
+      string,
+      {
+        id: string
+        title: string
+        institution: string
+        opportunityType: string
+        count: number
+      }
+    >()
     for (const item of items) {
-      if (item.opportunity_id && !map.has(item.opportunity_id)) {
-        map.set(item.opportunity_id, item.opportunities?.title ?? 'Opportunity')
+      if (!item.opportunity_id) continue
+      const existing = map.get(item.opportunity_id)
+      if (existing) {
+        existing.count += 1
+      } else {
+        map.set(item.opportunity_id, {
+          id: item.opportunity_id,
+          title: item.opportunities?.title ?? 'Opportunity',
+          institution: getAdminAppInstitutionLabel(item),
+          opportunityType: item.opportunities?.opportunity_type ?? 'opportunity',
+          count: 1,
+        })
       }
     }
-    return Array.from(map.entries()).map(([id, title]) => ({ id, title }))
+    return Array.from(map.values())
   }, [items])
+
+  const filteredVacancies = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return vacancyOptions
+    return vacancyOptions.filter(
+      (v) =>
+        v.title.toLowerCase().includes(q) ||
+        v.institution.toLowerCase().includes(q) ||
+        v.opportunityType.toLowerCase().includes(q),
+    )
+  }, [vacancyOptions, searchQuery])
 
   const visible = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -1046,61 +1078,163 @@ export function AdminApplicationsPage() {
         )
       ) : (
         <>
-          <div className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-center">
-            <label className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search applicant name, email, phone, job, or institution..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-3 text-xs text-slate-800 focus:border-edu-600 focus:bg-white focus:outline-none"
-              />
-            </label>
-            <select
-              aria-label="Filter by vacancy"
-              value={opportunityFilter}
-              onChange={(e) => setOpportunityFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 focus:border-edu-600 focus:outline-none sm:w-72"
-            >
-              <option value="all">All Vacancies ({items.length})</option>
-              {vacancyOptions.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.title}
-                </option>
-              ))}
-            </select>
-          </div>
+          {opportunityFilter === 'all' && !viewAllApplicants ? (
+            <>
+              <div className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
+                <label className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search opportunity title or institution..."
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-3 text-xs text-slate-800 focus:border-edu-600 focus:bg-white focus:outline-none"
+                  />
+                </label>
+                {items.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('')
+                      setViewAllApplicants(true)
+                    }}
+                    className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    View all applicants ({items.length})
+                  </button>
+                )}
+              </div>
 
-          <div className="flex flex-wrap gap-2">
-        {STATUSES.map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => setFilter(s)}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize ${
-              filter === s
-                ? 'bg-edu-600 text-white'
-                : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            {s.replace('_', ' ')}
-          </button>
-        ))}
-      </div>
+              {loading ? (
+                <div className="rounded-3xl border border-slate-100 bg-white p-8 text-sm text-slate-500">
+                  Loading opportunities…
+                </div>
+              ) : filteredVacancies.length === 0 ? (
+                <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+                  <FileText className="mx-auto h-8 w-8 text-slate-300" />
+                  <p className="mt-2">No opportunities with applications found.</p>
+                </div>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {filteredVacancies.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => {
+                        setOpportunityFilter(v.id)
+                        setFilter('all')
+                        setSearchQuery('')
+                      }}
+                      className="flex flex-col justify-between rounded-3xl border border-slate-200/80 bg-white p-5 text-left shadow-2xs transition-all hover:border-edu-300 hover:shadow-md"
+                    >
+                      <div>
+                        <span className="inline-block rounded-full bg-edu-50 px-2.5 py-0.5 text-[11px] font-semibold capitalize text-edu-700">
+                          {v.opportunityType}
+                        </span>
+                        <h2 className="mt-2.5 font-display text-base font-bold text-slate-900">
+                          {v.title}
+                        </h2>
+                        <p className="mt-1 text-xs text-slate-500">{v.institution}</p>
+                      </div>
+                      <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
+                        <span className="font-semibold text-slate-700">
+                          {v.count} {v.count === 1 ? 'applicant' : 'applicants'}
+                        </span>
+                        <span className="font-semibold text-edu-600">
+                          View applicants →
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-edu-100 bg-edu-50/50 px-4 py-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpportunityFilter('all')
+                      setViewAllApplicants(false)
+                      setFilter('all')
+                      setSearchQuery('')
+                    }}
+                    className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    ← All Opportunities
+                  </button>
+                  <div>
+                    <p className="font-display text-sm font-bold text-slate-900">
+                      {selectedVacancyTitle}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Showing {visible.length} {visible.length === 1 ? 'applicant' : 'applicants'}
+                    </p>
+                  </div>
+                </div>
+                <select
+                  aria-label="Filter by vacancy"
+                  value={opportunityFilter}
+                  onChange={(e) => {
+                    const nextVal = e.target.value
+                    setOpportunityFilter(nextVal)
+                    if (nextVal === 'all') setViewAllApplicants(true)
+                  }}
+                  className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 focus:border-edu-600 focus:outline-none sm:w-64"
+                >
+                  <option value="all">All Opportunities ({items.length})</option>
+                  {vacancyOptions.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.title} ({v.count})
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-      {loading ? (
-        <div className="rounded-3xl border border-slate-100 bg-white p-8 text-sm text-slate-500">
-          Loading applications…
-        </div>
-      ) : visible.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-          <FileText className="mx-auto h-8 w-8 text-slate-300" />
-          <p className="mt-2">No applications found.</p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {visible.map((row) => (
+              <div className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-center">
+                <label className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search applicant name, email, or phone..."
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-3 text-xs text-slate-800 focus:border-edu-600 focus:bg-white focus:outline-none"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {STATUSES.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setFilter(s)}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize ${
+                      filter === s
+                        ? 'bg-edu-600 text-white'
+                        : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {s.replace('_', ' ')}
+                  </button>
+                ))}
+              </div>
+
+              {loading ? (
+                <div className="rounded-3xl border border-slate-100 bg-white p-8 text-sm text-slate-500">
+                  Loading applications…
+                </div>
+              ) : visible.length === 0 ? (
+                <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+                  <FileText className="mx-auto h-8 w-8 text-slate-300" />
+                  <p className="mt-2">No applications found.</p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {visible.map((row) => (
             <article
               key={row.id}
               className="rounded-3xl border border-slate-100 bg-white p-6 shadow-xs"
@@ -1231,6 +1365,21 @@ export function AdminApplicationsPage() {
                         <FileText className="h-3.5 w-3.5 shrink-0 text-edu-600" />
                         <span>Download Word</span>
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuId(null)
+                          void downloadExcelReport(
+                            `application-${row.profiles?.full_name ?? row.id}`,
+                            'Applicant',
+                            [adminAppToExcelRow(row)],
+                          )
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                        <span>Download Excel</span>
+                      </button>
                     </div>
                   )}
                 </div>
@@ -1315,6 +1464,8 @@ export function AdminApplicationsPage() {
           ))}
         </div>
       )}
+            </>
+          )}
         </>
       )}
       <ProgrammeApplicationModal data={previewModal} onClose={() => setPreviewModal(null)} />

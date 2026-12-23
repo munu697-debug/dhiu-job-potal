@@ -1,12 +1,25 @@
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
-import { ArrowRight, Briefcase, CheckCircle2, Clock, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Briefcase, CheckCircle2, Clock, Compass, Globe2, ShieldCheck } from 'lucide-react'
 import cvAvatar from '../assets/cv-avatar.jpg'
 import { useAuth } from '../features/auth/AuthContext'
 import { dashboardPath } from '../features/auth/types'
 import { supabase } from '../lib/supabase/client'
 import { fetchPublishedOpportunities } from '../services/opportunities/opportunityService'
 import { OPPORTUNITY_TYPE_LABELS } from '../lib/permissions/eligibility'
+import {
+  DASHBOARD_VISIBILITY_EVENT,
+  DEFAULT_DASHBOARD_VISIBILITY,
+  loadDashboardVisibility,
+  resolveDashboardUserKey,
+  type DashboardVisibilityConfig,
+} from '../lib/settings/dashboardVisibility'
+import {
+  DEFAULT_VERIFICATION_SETTINGS,
+  loadVerificationSettings,
+  VERIFICATION_SETTINGS_EVENT,
+  type VerificationSettings,
+} from '../lib/settings/verificationSettings'
 import {
   getUnifiedCvStorageKey,
   isUnifiedCvComplete,
@@ -26,6 +39,12 @@ export function AccountPage({ title }: { title: string }) {
   const [message, setMessage] = useState('')
   const [verification, setVerification] = useState<string | null>(null)
   const [eligibleOpportunities, setEligibleOpportunities] = useState<Opportunity[]>([])
+  const [visibility, setVisibility] = useState<DashboardVisibilityConfig>(
+    DEFAULT_DASHBOARD_VISIBILITY,
+  )
+  const [verSettings, setVerSettings] = useState<VerificationSettings>(
+    DEFAULT_VERIFICATION_SETTINGS,
+  )
   const navigate = useNavigate()
   const cvComplete = (() => {
     if (role !== 'hudawi' || !profile?.id) return true
@@ -66,22 +85,51 @@ export function AccountPage({ title }: { title: string }) {
 
   useEffect(() => {
     let active = true
+    function fetchVisibility() {
+      void loadDashboardVisibility().then((cfg) => {
+        if (active) setVisibility(cfg)
+      })
+    }
+    function fetchVerSettings() {
+      void loadVerificationSettings().then((cfg) => {
+        if (active) setVerSettings(cfg)
+      })
+    }
+    fetchVisibility()
+    fetchVerSettings()
+    window.addEventListener(DASHBOARD_VISIBILITY_EVENT, fetchVisibility)
+    window.addEventListener(VERIFICATION_SETTINGS_EVENT, fetchVerSettings)
+    return () => {
+      active = false
+      window.removeEventListener(DASHBOARD_VISIBILITY_EVENT, fetchVisibility)
+      window.removeEventListener(VERIFICATION_SETTINGS_EVENT, fetchVerSettings)
+    }
+  }, [])
+
+  const dashboardUserKey = resolveDashboardUserKey(role, isZahrawiyya)
+  const userVis = dashboardUserKey ? visibility[dashboardUserKey] : null
+
+  useEffect(() => {
+    let active = true
     void fetchPublishedOpportunities({ limit: 12 }).then((opps) => {
       if (!active) return
       const filtered = opps
-        .filter(
-          (opp) =>
-            role === 'admin' ||
-            role === 'institution' ||
-            (role && opp.eligibleRoles.includes(role)),
-        )
+        .filter((opp) => {
+          if (role === 'admin' || role === 'institution') return true
+          if (userVis) {
+            if (opp.opportunityType === 'job') return userVis.job
+            if (opp.opportunityType === 'exchange') return userVis.exchange
+            if (opp.opportunityType === 'dora') return userVis.training
+          }
+          return Boolean(role && opp.eligibleRoles.includes(role))
+        })
         .slice(0, 3)
       setEligibleOpportunities(filtered)
     })
     return () => {
       active = false
     }
-  }, [role])
+  }, [role, userVis])
 
   async function logout() {
     if (!supabase) return
@@ -155,28 +203,49 @@ export function AccountPage({ title }: { title: string }) {
 
         <div className="rounded-3xl border border-edu-100 bg-edu-600 p-6 text-white shadow-md shadow-edu-600/15 lg:col-span-4">
           {verificationPath ? (
-            <>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-edu-100">
-                  DHIU Verification
-                </span>
-                {verification === 'approved' ? (
+            verSettings.userVerificationRequired ? (
+              <>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-edu-100">
+                    DHIU Verification
+                  </span>
+                  {verification === 'approved' ? (
+                    <CheckCircle2 className="h-5 w-5 text-white" />
+                  ) : (
+                    <Clock className="h-5 w-5 text-edu-100" />
+                  )}
+                </div>
+                <p className="mt-3 font-display text-2xl font-extrabold capitalize">
+                  {verification ?? 'Loading…'}
+                </p>
+                <Link
+                  to={verificationPath}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-edu-600 hover:bg-edu-50"
+                >
+                  {verification === 'rejected' ? 'Resubmit details' : 'Manage verification'}
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-edu-100">
+                    Profile Details
+                  </span>
                   <CheckCircle2 className="h-5 w-5 text-white" />
-                ) : (
-                  <Clock className="h-5 w-5 text-edu-100" />
-                )}
-              </div>
-              <p className="mt-3 font-display text-2xl font-extrabold capitalize">
-                {verification ?? 'Loading…'}
-              </p>
-              <Link
-                to={verificationPath}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-edu-600 hover:bg-edu-50"
-              >
-                {verification === 'rejected' ? 'Resubmit details' : 'Manage verification'}
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </>
+                </div>
+                <p className="mt-3 font-display text-2xl font-extrabold">
+                  Active Account
+                </p>
+                <Link
+                  to={verificationPath}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-edu-600 hover:bg-edu-50"
+                >
+                  Fill / Edit Profile
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </>
+            )
           ) : (
             <>
               <span className="text-xs font-semibold uppercase tracking-wider text-edu-100">
@@ -189,6 +258,60 @@ export function AccountPage({ title }: { title: string }) {
           )}
         </div>
       </div>
+
+      {userVis && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {(() => {
+            const prefix =
+              role === 'hudawi' ? '/hudawi' : role === 'degree_student' ? '/student' : '/pg'
+            const cards = [
+              userVis.job && {
+                label: 'Find Jobs',
+                desc: 'Browse open job vacancies',
+                to: `${prefix}/jobs`,
+                icon: Briefcase,
+              },
+              userVis.idsep && {
+                label: 'IDSEP',
+                desc: 'Apply for IDSEP programme',
+                to: `${prefix}/idsp`,
+                icon: Compass,
+              },
+              userVis.exchange && {
+                label: 'Academic Exchange',
+                desc: 'Explore exchange tracks',
+                to: `${prefix}/exchange`,
+                icon: Globe2,
+              },
+              userVis.training && {
+                label: 'Training Programme',
+                desc: 'View training programmes',
+                to: `${prefix}/dora`,
+                icon: Compass,
+              },
+            ].filter(Boolean) as { label: string; desc: string; to: string; icon: typeof Briefcase }[]
+
+            return cards.map((card) => {
+              const Icon = card.icon
+              return (
+                <Link
+                  key={card.to}
+                  to={card.to}
+                  className="flex items-center justify-between rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs transition-all hover:border-edu-200 hover:shadow-sm"
+                >
+                  <div>
+                    <p className="font-display text-sm font-bold text-slate-900">{card.label}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">{card.desc}</p>
+                  </div>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-edu-50 text-edu-600">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                </Link>
+              )
+            })
+          })()}
+        </div>
+      )}
 
       <div>
         <div className="flex items-center justify-between">

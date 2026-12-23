@@ -1,4 +1,5 @@
-import { FileDown, FileSpreadsheet, FileText } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { FileDown, FileSpreadsheet, FileText, MoreVertical } from 'lucide-react'
 import {
   downloadExcelReport,
   downloadPdfReport,
@@ -28,6 +29,20 @@ interface ExportButtonsProps {
   compact?: boolean
 }
 
+function sectionsToExcelRows(sections: ExportSection[]): Record<string, ExcelCellValue>[] {
+  const rows: Record<string, ExcelCellValue>[] = []
+  for (const section of sections) {
+    for (const field of section.fields) {
+      rows.push({
+        Section: section.heading,
+        Field: field.label,
+        Value: field.value || '—',
+      })
+    }
+  }
+  return rows.length > 0 ? rows : [{ Section: 'Report', Field: 'Details', Value: 'No data' }]
+}
+
 export function ExportButtons({
   filename,
   title,
@@ -38,11 +53,22 @@ export function ExportButtons({
   excelSheetName = 'Applicants',
   compact = false,
 }: ExportButtonsProps) {
-  const btnClass = compact
-    ? 'inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50'
-    : 'inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50'
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    function handlePointerDown(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    return () => document.removeEventListener('mousedown', handlePointerDown)
+  }, [open])
 
   const handlePdf = () => {
+    setOpen(false)
     const payload = cvExport?.()
     if (payload) {
       downloadUnifiedCvPdf(payload.cv, {
@@ -56,6 +82,7 @@ export function ExportButtons({
   }
 
   const handleWord = () => {
+    setOpen(false)
     const payload = cvExport?.()
     if (payload) {
       downloadUnifiedCvWord(payload.cv, {
@@ -69,41 +96,54 @@ export function ExportButtons({
   }
 
   const handleExcel = () => {
-    if (!excelRows) return
-    void downloadExcelReport(filename, excelSheetName, excelRows())
+    setOpen(false)
+    const rows = excelRows ? excelRows() : sectionsToExcelRows(sections())
+    void downloadExcelReport(filename, excelSheetName, rows)
   }
 
   return (
-    <div className="inline-flex flex-wrap items-center gap-1.5">
-      {excelRows && (
-        <button
-          type="button"
-          onClick={handleExcel}
-          className={btnClass}
-          title="Download Excel (.xlsx)"
-        >
-          <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
-          <span>{compact ? 'Excel' : 'Download Excel'}</span>
-        </button>
+    <div ref={containerRef} className="relative inline-flex items-center">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-label="Export options"
+        aria-expanded={open}
+        title="Export options (PDF, Word, Excel)"
+        className={`inline-flex items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-2xs transition-colors hover:bg-slate-50 hover:text-slate-900 ${
+          compact ? 'h-8 w-8' : 'h-9 w-9'
+        }`}
+      >
+        <MoreVertical className="h-4 w-4" />
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-10 z-30 w-48 space-y-1 rounded-2xl border border-slate-100 bg-white p-1.5 shadow-lg">
+          <button
+            type="button"
+            onClick={handlePdf}
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <FileDown className="h-3.5 w-3.5 shrink-0 text-red-600" />
+            <span>Download PDF</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleWord}
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <FileText className="h-3.5 w-3.5 shrink-0 text-edu-600" />
+            <span>Download Word</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExcel}
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+            <span>Download Excel</span>
+          </button>
+        </div>
       )}
-      <button
-        type="button"
-        onClick={handlePdf}
-        className={btnClass}
-        title="Download PDF"
-      >
-        <FileDown className="h-3.5 w-3.5 text-red-600" />
-        <span>{compact ? 'PDF' : 'Download PDF'}</span>
-      </button>
-      <button
-        type="button"
-        onClick={handleWord}
-        className={btnClass}
-        title="Download Word (.doc)"
-      >
-        <FileText className="h-3.5 w-3.5 text-edu-600" />
-        <span>{compact ? 'Word' : 'Download Word'}</span>
-      </button>
     </div>
   )
 }

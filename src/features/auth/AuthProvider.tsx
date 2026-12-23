@@ -1,6 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../../lib/supabase/client'
+import {
+  loadVerificationSettings,
+  VERIFICATION_SETTINGS_EVENT,
+} from '../../lib/settings/verificationSettings'
 import type { AccountProfile, AccountRole } from './types'
 import { AuthContext } from './AuthContext'
 
@@ -17,6 +21,16 @@ function accountError(message: string | null) {
 async function fetchVerificationStatus(userId: string, role: AccountRole | null): Promise<boolean> {
   if (!supabase || !role) return false
   if (role === 'admin') return true
+  const verSettings = await loadVerificationSettings()
+  if (
+    (role === 'hudawi' || role === 'degree_student' || role === 'pg_student') &&
+    !verSettings.userVerificationRequired
+  ) {
+    return true
+  }
+  if (role === 'institution' && !verSettings.institutionVerificationRequired) {
+    return true
+  }
   if (role === 'hudawi') {
     const { data } = await supabase
       .from('hudawi_profiles')
@@ -99,7 +113,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.setTimeout(() => { if (alive) void load(next, force) }, 0)
     })
     void client.auth.getSession().then(({ data }) => { if (alive) void load(data.session) })
-    return () => { alive = false; request++; subscription.unsubscribe() }
+    const handleSettingsChange = () => {
+      if (alive && loadedUserId) {
+        void client.auth.getSession().then(({ data }) => {
+          if (alive && data.session) void load(data.session, true)
+        })
+      }
+    }
+    window.addEventListener(VERIFICATION_SETTINGS_EVENT, handleSettingsChange)
+    return () => {
+      alive = false
+      request++
+      subscription.unsubscribe()
+      window.removeEventListener(VERIFICATION_SETTINGS_EVENT, handleSettingsChange)
+    }
   }, [])
 
   async function refresh() {

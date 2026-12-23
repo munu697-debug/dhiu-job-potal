@@ -23,6 +23,13 @@ import {
 import { useAuth } from '../../features/auth/AuthContext'
 import { supabase } from '../../lib/supabase/client'
 import { dashboardPath, type AccountRole } from '../../features/auth/types'
+import {
+  DASHBOARD_VISIBILITY_EVENT,
+  DEFAULT_DASHBOARD_VISIBILITY,
+  loadDashboardVisibility,
+  resolveDashboardUserKey,
+  type DashboardVisibilityConfig,
+} from '../../lib/settings/dashboardVisibility'
 import { DashboardSearch } from './DashboardSearch'
 
 interface NavItem {
@@ -98,6 +105,9 @@ export function DashboardLayout() {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
+  const [visibility, setVisibility] = useState<DashboardVisibilityConfig>(
+    DEFAULT_DASHBOARD_VISIBILITY,
+  )
   const navigate = useNavigate()
 
   const userId = session?.user.id
@@ -135,9 +145,96 @@ export function DashboardLayout() {
     }
   }, [userId])
 
-  const navItems = role
-    ? ROLE_NAV[role].filter((item) => verified || !item.requiresVerification)
-    : []
+  useEffect(() => {
+    let active = true
+    function fetchVisibility() {
+      void loadDashboardVisibility().then((cfg) => {
+        if (active) setVisibility(cfg)
+      })
+    }
+    fetchVisibility()
+    window.addEventListener(DASHBOARD_VISIBILITY_EVENT, fetchVisibility)
+    return () => {
+      active = false
+      window.removeEventListener(DASHBOARD_VISIBILITY_EVENT, fetchVisibility)
+    }
+  }, [])
+
+  const dashboardUserKey = resolveDashboardUserKey(role, isZahrawiyya)
+  const navItems: NavItem[] = (() => {
+    if (!role) return []
+    if (!dashboardUserKey) {
+      return ROLE_NAV[role].filter((item) => verified || !item.requiresVerification)
+    }
+
+    const prefix =
+      role === 'hudawi' ? '/hudawi' : role === 'degree_student' ? '/student' : '/pg'
+    const userVis = visibility[dashboardUserKey]
+
+    const base: NavItem[] = [
+      { label: 'Dashboard', to: `${prefix}/dashboard`, icon: Home },
+      { label: 'Verification', to: `${prefix}/profile`, icon: UserCheck },
+      ...(role === 'hudawi'
+        ? [
+            {
+              label: 'Profile Studio',
+              to: '/hudawi/cv',
+              icon: FileCheck2,
+              requiresVerification: true,
+            },
+          ]
+        : []),
+      {
+        label: 'Applications',
+        to: `${prefix}/applications`,
+        icon: FileText,
+        requiresVerification: true,
+      },
+      ...(userVis.job
+        ? [
+            {
+              label: 'Find Jobs',
+              to: `${prefix}/jobs`,
+              icon: Briefcase,
+              requiresVerification: true,
+            },
+          ]
+        : []),
+      ...(userVis.idsep
+        ? [
+            {
+              label: 'IDSEP',
+              to: `${prefix}/idsp`,
+              icon: Compass,
+              requiresVerification: true,
+            },
+          ]
+        : []),
+      ...(userVis.exchange
+        ? [
+            {
+              label: 'Academic Exchange',
+              to: `${prefix}/exchange`,
+              icon: Globe2,
+              requiresVerification: true,
+            },
+          ]
+        : []),
+      ...(userVis.training
+        ? [
+            {
+              label: 'Training Programme',
+              to: `${prefix}/dora`,
+              icon: Compass,
+              requiresVerification: true,
+            },
+          ]
+        : []),
+      { label: 'Notifications', to: `${prefix}/notifications`, icon: Bell },
+    ]
+
+    return base.filter((item) => verified || !item.requiresVerification)
+  })()
   const initials = (profile?.full_name ?? 'DC')
     .split(' ')
     .filter(Boolean)

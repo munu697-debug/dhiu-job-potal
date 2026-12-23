@@ -1,7 +1,23 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Building2, KeyRound, Plus, Settings, X } from 'lucide-react'
+import { Building2, KeyRound, Plus, Settings, ShieldCheck, SlidersHorizontal, X } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
+import {
+  DASHBOARD_FEATURE_OPTIONS,
+  DASHBOARD_USER_OPTIONS,
+  DEFAULT_DASHBOARD_VISIBILITY,
+  normalizeDashboardVisibility,
+  saveDashboardVisibility,
+  type DashboardFeatureKey,
+  type DashboardUserKey,
+  type DashboardVisibilityConfig,
+} from '../lib/settings/dashboardVisibility'
+import {
+  DEFAULT_VERIFICATION_SETTINGS,
+  normalizeVerificationSettings,
+  saveVerificationSettings,
+  type VerificationSettings,
+} from '../lib/settings/verificationSettings'
 import {
   DEFAULT_EXCHANGE_CONFIG,
   DEFAULT_IDSP_CONFIG,
@@ -33,6 +49,22 @@ export function AdminSettingsPage() {
   const [pwBusy, setPwBusy] = useState(false)
   const [pwMessage, setPwMessage] = useState('')
   const [pwError, setPwError] = useState('')
+
+  // Dashboard feature visibility per user group
+  const [visibility, setVisibility] = useState<DashboardVisibilityConfig>(
+    DEFAULT_DASHBOARD_VISIBILITY,
+  )
+  const [visBusy, setVisBusy] = useState(false)
+  const [visMessage, setVisMessage] = useState('')
+  const [visError, setVisError] = useState('')
+
+  // Verification process toggles (Users & Institutions)
+  const [verSettings, setVerSettings] = useState<VerificationSettings>(
+    DEFAULT_VERIFICATION_SETTINGS,
+  )
+  const [verBusy, setVerBusy] = useState(false)
+  const [verMessage, setVerMessage] = useState('')
+  const [verError, setVerError] = useState('')
 
   // Institutes & Departments state (shared with IDSEP & Exchange applications)
   const [idspCfg, setIdspCfg] =
@@ -74,6 +106,10 @@ export function AdminSettingsPage() {
             setApplicationsOpen(Boolean(row.value))
           } else if (row.key === 'maintenance_mode') {
             setMaintenanceMode(Boolean(row.value))
+          } else if (row.key === 'dashboard_visibility') {
+            setVisibility(normalizeDashboardVisibility(row.value))
+          } else if (row.key === 'verification_settings') {
+            setVerSettings(normalizeVerificationSettings(row.value))
           }
         }
         setLoading(false)
@@ -176,6 +212,44 @@ export function AdminSettingsPage() {
       setPwError(err instanceof Error ? err.message : 'Failed to update password.')
     } finally {
       setPwBusy(false)
+    }
+  }
+
+  async function handleSaveVisibility() {
+    setVisBusy(true)
+    setVisError('')
+    setVisMessage('')
+    try {
+      await saveDashboardVisibility(visibility)
+      setVisMessage('Dashboard visibility updated for PG, UG, Hudawi, and Zahrawiyya.')
+    } catch (err) {
+      setVisError(err instanceof Error ? err.message : 'Failed to update dashboard visibility.')
+    } finally {
+      setVisBusy(false)
+    }
+  }
+
+  function toggleUserFeature(userKey: DashboardUserKey, featureKey: DashboardFeatureKey) {
+    setVisibility((prev) => ({
+      ...prev,
+      [userKey]: {
+        ...prev[userKey],
+        [featureKey]: !prev[userKey][featureKey],
+      },
+    }))
+  }
+
+  async function handleSaveVerificationSettings() {
+    setVerBusy(true)
+    setVerError('')
+    setVerMessage('')
+    try {
+      await saveVerificationSettings(verSettings)
+      setVerMessage('Verification settings updated for Users and Institutions.')
+    } catch (err) {
+      setVerError(err instanceof Error ? err.message : 'Failed to update verification settings.')
+    } finally {
+      setVerBusy(false)
     }
   }
 
@@ -369,6 +443,197 @@ export function AdminSettingsPage() {
           </button>
         </form>
       )}
+
+      {/* User Dashboard Visibility (PG, UG, Hudawi, Zahrawiyya) */}
+      <section className="space-y-5 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs sm:p-8">
+        <div>
+          <div className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
+            <SlidersHorizontal className="h-5 w-5 text-edu-600" />
+            User Dashboard Visibility
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Turn Jobs, IDSEP, Academic Exchange, and Training Programme ON or OFF for each user dashboard.
+          </p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          {DASHBOARD_USER_OPTIONS.map((userOpt) => {
+            const userVis = visibility[userOpt.key]
+            return (
+              <div
+                key={userOpt.key}
+                className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/40 p-4"
+              >
+                <div>
+                  <h3 className="font-display text-sm font-bold text-slate-900">
+                    {userOpt.label}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">{userOpt.description}</p>
+                </div>
+
+                <div className="space-y-2">
+                  {DASHBOARD_FEATURE_OPTIONS.map((feat) => {
+                    const enabled = userVis[feat.key]
+                    return (
+                      <div
+                        key={feat.key}
+                        className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5"
+                      >
+                        <span className="text-xs font-semibold text-slate-800">
+                          {feat.label}
+                        </span>
+                        <div className="inline-flex rounded-full border border-slate-200 bg-slate-100 p-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!enabled) toggleUserFeature(userOpt.key, feat.key)
+                            }}
+                            aria-pressed={enabled}
+                            className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                              enabled
+                                ? 'bg-emerald-600 text-white shadow-2xs'
+                                : 'text-slate-500 hover:text-slate-800'
+                            }`}
+                          >
+                            ON
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (enabled) toggleUserFeature(userOpt.key, feat.key)
+                            }}
+                            aria-pressed={!enabled}
+                            className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                              !enabled
+                                ? 'bg-slate-700 text-white shadow-2xs'
+                                : 'text-slate-500 hover:text-slate-800'
+                            }`}
+                          >
+                            OFF
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+
+        {visError && (
+          <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs font-medium text-red-800">
+            {visError}
+          </p>
+        )}
+        {visMessage && (
+          <p role="status" className="rounded-xl bg-edu-50 p-3 text-xs font-medium text-edu-800">
+            {visMessage}
+          </p>
+        )}
+
+        <button
+          type="button"
+          disabled={visBusy}
+          onClick={() => void handleSaveVisibility()}
+          className="rounded-full bg-edu-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
+        >
+          {visBusy ? 'Saving…' : 'Save Visibility Settings'}
+        </button>
+      </section>
+
+      {/* Verification Process Toggles (Users & Institutions) */}
+      <section className="space-y-5 rounded-3xl border border-slate-100 bg-white p-6 shadow-xs sm:p-8">
+        <div>
+          <div className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
+            <ShieldCheck className="h-5 w-5 text-edu-600" />
+            Verification Process (Users &amp; Institutions)
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Turn verification ON or OFF. When OFF, users or institutions can fill in their details and use all enabled dashboard features immediately without waiting for admin verification.
+          </p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          {(
+            [
+              {
+                key: 'userVerificationRequired',
+                title: 'User Verification Required',
+                desc: 'Applies to PG, UG, Hudawi, and Zahrawiyya accounts.',
+              },
+              {
+                key: 'institutionVerificationRequired',
+                title: 'Institution Verification Required',
+                desc: 'Applies to institution / organization accounts.',
+              },
+            ] as const
+          ).map((item) => {
+            const enabled = verSettings[item.key]
+            return (
+              <div
+                key={item.key}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/40 p-4"
+              >
+                <div>
+                  <p className="font-display text-sm font-bold text-slate-900">{item.title}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">{item.desc}</p>
+                </div>
+                <div className="inline-flex shrink-0 rounded-full border border-slate-200 bg-slate-100 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVerSettings((prev) => ({ ...prev, [item.key]: true }))
+                    }
+                    aria-pressed={enabled}
+                    className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                      enabled
+                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    ON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVerSettings((prev) => ({ ...prev, [item.key]: false }))
+                    }
+                    aria-pressed={!enabled}
+                    className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                      !enabled
+                        ? 'bg-slate-700 text-white shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    OFF
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+
+        {verError && (
+          <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs font-medium text-red-800">
+            {verError}
+          </p>
+        )}
+        {verMessage && (
+          <p role="status" className="rounded-xl bg-edu-50 p-3 text-xs font-medium text-edu-800">
+            {verMessage}
+          </p>
+        )}
+
+        <button
+          type="button"
+          disabled={verBusy}
+          onClick={() => void handleSaveVerificationSettings()}
+          className="rounded-full bg-edu-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
+        >
+          {verBusy ? 'Saving…' : 'Save Verification Settings'}
+        </button>
+      </section>
 
       {/* Change Admin Password */}
       <form
