@@ -47,7 +47,7 @@ export function AccountPage({ title }: { title: string }) {
   )
   const navigate = useNavigate()
   const cvComplete = (() => {
-    if (role !== 'hudawi' || !profile?.id) return true
+    if ((role !== 'hudawi' && role !== 'pg_student') || !profile?.id) return true
     try {
       const raw = localStorage.getItem(getUnifiedCvStorageKey(profile.id))
       return isUnifiedCvComplete(raw ? (JSON.parse(raw) as UnifiedCvProfile) : null)
@@ -145,12 +145,12 @@ export function AccountPage({ title }: { title: string }) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      {role === 'hudawi' && !cvComplete && (
+      {(role === 'hudawi' || role === 'pg_student') && !cvComplete && (
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-edu-200 bg-gradient-to-r from-edu-50 via-white to-sky-50 p-5 shadow-xs">
           <div className="flex items-start gap-3.5">
             <img
               src={cvAvatar}
-              alt="Hudawi CV"
+              alt="Unified CV"
               className="h-12 w-12 shrink-0 rounded-full object-cover shadow-sm"
             />
             <div>
@@ -160,7 +160,7 @@ export function AccountPage({ title }: { title: string }) {
             </div>
           </div>
           <Link
-            to="/hudawi/cv"
+            to={role === 'pg_student' ? '/pg/cv' : '/hudawi/cv'}
             className="inline-flex items-center gap-1.5 rounded-full bg-edu-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-edu-700"
           >
             Open Profile Studio

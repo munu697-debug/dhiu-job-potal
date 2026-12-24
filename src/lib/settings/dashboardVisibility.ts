@@ -1,5 +1,6 @@
 import { supabase } from '../supabase/client'
 import type { AccountRole } from '../../features/auth/types'
+import type { OpportunityType } from '../../types/opportunity'
 
 export type DashboardUserKey = 'pg_student' | 'degree_student' | 'hudawi' | 'zahrawiyya'
 export type DashboardFeatureKey = 'job' | 'idsep' | 'exchange' | 'training'
@@ -40,6 +41,21 @@ export function resolveDashboardUserKey(
   if (role === 'degree_student') return 'degree_student'
   if (role === 'pg_student') return 'pg_student'
   return null
+}
+
+export function isOpportunityEnabledByVisibility(
+  visibility: DashboardVisibilityConfig,
+  role: AccountRole | null,
+  isZahrawiyya: boolean,
+  opportunityType: OpportunityType,
+): boolean {
+  const userKey = resolveDashboardUserKey(role, isZahrawiyya)
+  if (!userKey) return false
+  const userVis = visibility[userKey]
+  if (opportunityType === 'job') return userVis.job
+  if (opportunityType === 'exchange') return userVis.exchange
+  if (opportunityType === 'dora') return userVis.training
+  return false
 }
 
 export function normalizeDashboardVisibility(raw: unknown): DashboardVisibilityConfig {

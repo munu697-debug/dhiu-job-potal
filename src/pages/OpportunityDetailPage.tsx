@@ -23,6 +23,13 @@ import {
 } from '../lib/permissions/eligibility'
 import { loadVerificationSettings } from '../lib/settings/verificationSettings'
 import {
+  DASHBOARD_VISIBILITY_EVENT,
+  DEFAULT_DASHBOARD_VISIBILITY,
+  isOpportunityEnabledByVisibility,
+  loadDashboardVisibility,
+  type DashboardVisibilityConfig,
+} from '../lib/settings/dashboardVisibility'
+import {
   getUnifiedCvStorageKey,
   isUnifiedCvComplete,
 } from '../lib/utils/unifiedCvPdf'
@@ -52,8 +59,11 @@ function documentsPathForRole(role: string | null): string {
 
 export function OpportunityDetailPage() {
   const { slug } = useParams<{ slug: string }>()
-  const { session, role } = useAuth()
+  const { session, role, isZahrawiyya } = useAuth()
   const [opportunity, setOpportunity] = useState<Opportunity | null>(null)
+  const [visibility, setVisibility] = useState<DashboardVisibilityConfig>(
+    DEFAULT_DASHBOARD_VISIBILITY,
+  )
   const [loading, setLoading] = useState(true)
   const [verified, setVerified] = useState<boolean | null>(null)
   const [existingStatus, setExistingStatus] = useState<string | null>(null)
@@ -63,6 +73,21 @@ export function OpportunityDetailPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    let active = true
+    function fetchVisibility() {
+      void loadDashboardVisibility().then((cfg) => {
+        if (active) setVisibility(cfg)
+      })
+    }
+    fetchVisibility()
+    window.addEventListener(DASHBOARD_VISIBILITY_EVENT, fetchVisibility)
+    return () => {
+      active = false
+      window.removeEventListener(DASHBOARD_VISIBILITY_EVENT, fetchVisibility)
+    }
+  }, [])
 
   useEffect(() => {
     if (!slug) return
@@ -127,7 +152,10 @@ export function OpportunityDetailPage() {
     }
   }, [userId, oppId, role])
 
-  const isHudawiJob = role === 'hudawi' && opportunity?.opportunityType === 'job'
+  const isHudawiJob =
+    (role === 'hudawi' || role === 'pg_student') &&
+    opportunity?.opportunityType === 'job'
+  const cvProfilePath = role === 'pg_student' ? '/pg/cv' : '/hudawi/cv'
   const hudawiCvComplete = (() => {
     if (!isHudawiJob || !userId) return true
     try {
@@ -196,7 +224,14 @@ export function OpportunityDetailPage() {
   const isApplicantRole =
     role === 'hudawi' || role === 'degree_student' || role === 'pg_student'
   const isRoleEligible =
-    isApplicantRole && opportunity.eligibleRoles.includes(role as ApplicantRole)
+    isApplicantRole &&
+    (opportunity.eligibleRoles.includes(role as ApplicantRole) ||
+      isOpportunityEnabledByVisibility(
+        visibility,
+        role,
+        isZahrawiyya,
+        opportunity.opportunityType,
+      ))
 
   return (
     <div className="bg-white py-12 sm:py-16">
@@ -357,10 +392,10 @@ export function OpportunityDetailPage() {
                       CV Profile Required
                     </p>
                     <p className="text-xs text-slate-600">
-                      Hudawi applicants must complete their CV Profile in Profile Studio before applying for a job.
+                      Applicants must complete their CV Profile in Profile Studio before applying for a job.
                     </p>
                     <Link
-                      to="/hudawi/cv"
+                      to={cvProfilePath}
                       className="inline-block w-full rounded-full bg-edu-600 px-4 py-2.5 text-center text-xs font-semibold text-white hover:bg-edu-700"
                     >
                       Complete CV Profile
@@ -374,7 +409,7 @@ export function OpportunityDetailPage() {
                           CV Profile Ready
                         </span>
                         <Link
-                          to="/hudawi/cv"
+                          to={cvProfilePath}
                           className="font-semibold text-edu-600 hover:underline"
                         >
                           Edit CV Profile

@@ -172,6 +172,7 @@ export function AppRouter() {
           <Route element={<ProtectedRoute allowed={['degree_student']} />}><Route path="/student/notifications" element={<NotificationsPage />} /></Route>
           <Route element={<ProtectedRoute allowed={['pg_student']} />}><Route path="/pg/dashboard" element={<AccountPage title="PG student dashboard" />} /></Route>
           <Route element={<ProtectedRoute allowed={['pg_student']} />}><Route path="/pg/profile" element={<VerificationProfilePage />} /></Route>
+          <Route element={<ProtectedRoute allowed={['pg_student']} requireVerified />}><Route path="/pg/cv" element={<HudawiProfileStudioPage />} /></Route>
           <Route element={<ProtectedRoute allowed={['pg_student']} requireVerified />}><Route path="/pg/documents" element={<DocumentsPage title="CV & Certificates" subtitle="Upload and reuse your CVs, transcripts, and certificates across exchange applications." defaultType="cv" />} /></Route>
           <Route element={<ProtectedRoute allowed={['pg_student']} requireVerified />}><Route path="/pg/jobs" element={<OpportunityDirectoryPage inDashboard opportunityType="job" title="Find Jobs" subtitle="Employment opportunities enabled for PG students." />} /></Route>
           <Route element={<ProtectedRoute allowed={['pg_student']} requireVerified />}><Route path="/pg/idsp" element={<IdspApplicationPage />} /></Route>

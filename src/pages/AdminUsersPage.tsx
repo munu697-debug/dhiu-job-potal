@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Clock, Download, MoreVertical, Search, ShieldAlert, Trash2, UserCheck, Users } from 'lucide-react'
+import { ArrowRightLeft, Clock, Download, MoreVertical, Search, ShieldAlert, Trash2, UserCheck, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase/client'
 import { useAuth } from '../features/auth/AuthContext'
 import { openSignedDocument } from '../services/documents/documentService'
@@ -63,8 +63,11 @@ function userToSections(user: AdminUserRow): ExportSection[] {
       { label: 'Verification Status', value: user.verification_status ?? 'pending' },
     )
   }
-  let portfolio = user.role === 'hudawi' ? (user.unified_cv ?? null) : null
-  if (!portfolio && user.role === 'hudawi') {
+  let portfolio =
+    user.role === 'hudawi' || user.role === 'pg_student'
+      ? (user.unified_cv ?? null)
+      : null
+  if (!portfolio && (user.role === 'hudawi' || user.role === 'pg_student')) {
     try {
       const raw = localStorage.getItem(getUnifiedCvStorageKey(user.id))
       if (raw) portfolio = JSON.parse(raw) as UnifiedCvProfile
@@ -77,7 +80,9 @@ function userToSections(user: AdminUserRow): ExportSection[] {
       heading: `${user.full_name} (${ROLE_DISPLAY[user.role] ?? user.role.replace('_', ' ')})`,
       fields,
     },
-    ...(user.role === 'hudawi' ? unifiedCvToExportSections(portfolio) : []),
+    ...(user.role === 'hudawi' || user.role === 'pg_student'
+      ? unifiedCvToExportSections(portfolio)
+      : []),
   ]
 }
 
@@ -92,6 +97,10 @@ export function AdminUsersPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [deleteTarget, setDeleteTarget] = useState<AdminUserRow[] | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [roleTarget, setRoleTarget] = useState<AdminUserRow | null>(null)
+  const [nextRole, setNextRole] = useState<'hudawi' | 'pg_student' | 'degree_student'>('hudawi')
+  const [gradYearInput, setGradYearInput] = useState(String(new Date().getFullYear()))
+  const [changingRole, setChangingRole] = useState(false)
   const [openMenu, setOpenMenu] = useState<{
     user: AdminUserRow
     top?: number
@@ -116,7 +125,7 @@ export function AdminUsersPage() {
         .select('user_id,dhiu_id,programme,graduation_year,verification_status,unified_cv'),
       supabase
         .from('student_profiles')
-        .select('user_id,dhiu_id,programme,department,academic_year,verification_status'),
+        .select('user_id,dhiu_id,programme,department,academic_year,verification_status,unified_cv'),
       supabase
         .from('institution_members')
         .select('user_id,institutions(verification_status)'),
@@ -182,8 +191,10 @@ export function AdminUsersPage() {
             ? `${s.department} · ${s.academic_year}`
             : undefined,
         verification_status: h?.verification_status ?? s?.verification_status ?? instVerif,
-        unified_cv: (h?.unified_cv as UnifiedCvProfile | null | undefined) ?? null,
-        uploaded_cv: role === 'hudawi' ? (cvDocMap.get(p.id) ?? null) : null,
+        unified_cv:
+          ((h?.unified_cv ?? s?.unified_cv) as UnifiedCvProfile | null | undefined) ?? null,
+        uploaded_cv:
+          role === 'hudawi' || role === 'pg_student' ? (cvDocMap.get(p.id) ?? null) : null,
       }
     })
     setUsers(merged)
@@ -260,6 +271,30 @@ export function AdminUsersPage() {
     }
     setDeleting(false)
     setDeleteTarget(null)
+  }
+
+  async function confirmChangeRole() {
+    if (!supabase || !roleTarget) return
+    setChangingRole(true)
+    setError('')
+    setMessage('')
+    const parsedYear = Number(gradYearInput)
+    const { error: rpcError } = await supabase.rpc('admin_change_user_role', {
+      p_user_id: roleTarget.id,
+      p_new_role: nextRole,
+      p_graduation_year:
+        nextRole === 'hudawi' && parsedYear >= 1950 && parsedYear <= 2100 ? parsedYear : null,
+    })
+    if (rpcError) {
+      setError(rpcError.message)
+    } else {
+      setMessage(
+        `${roleTarget.full_name} converted to ${ROLE_DISPLAY[nextRole] ?? nextRole}.`,
+      )
+      setRoleTarget(null)
+      await reload()
+    }
+    setChangingRole(false)
   }
 
   const q = query.trim().toLowerCase()
@@ -541,7 +576,7 @@ export function AdminUsersPage() {
                         subtitle={user.email}
                         sections={() => userToSections(user)}
                         cvExport={() => {
-                          if (user.role !== 'hudawi') return null
+                          if (user.role !== 'hudawi' && user.role !== 'pg_student') return null
                           let portfolio = user.unified_cv ?? null
                           if (!portfolio) {
                             try {
@@ -563,7 +598,7 @@ export function AdminUsersPage() {
                             : null
                         }}
                       />
-                      {user.role === 'hudawi' && user.uploaded_cv && (
+                      {(user.role === 'hudawi' || user.role === 'pg_student') && user.uploaded_cv && (
                         <button
                           type="button"
                           onClick={() =>
@@ -630,8 +665,25 @@ export function AdminUsersPage() {
             bottom: openMenu.bottom,
             right: openMenu.right,
           }}
-          className="fixed z-40 w-44 rounded-2xl border border-slate-100 bg-white p-1.5 shadow-xl ring-1 ring-slate-900/5"
+          className="fixed z-40 w-48 rounded-2xl border border-slate-100 bg-white p-1.5 shadow-xl ring-1 ring-slate-900/5"
         >
+          {openMenu.user.role !== 'admin' && openMenu.user.role !== 'institution' && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={busyId !== null || deleting || changingRole}
+              onClick={() => {
+                const target = openMenu.user
+                setOpenMenu(null)
+                setRoleTarget(target)
+                setNextRole(target.role === 'pg_student' ? 'hudawi' : 'pg_student')
+              }}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-edu-700 transition-colors hover:bg-edu-50 disabled:opacity-50"
+            >
+              <ArrowRightLeft className="h-3.5 w-3.5" />
+              {openMenu.user.role === 'pg_student' ? 'Convert to Hudawi / Role' : 'Change Role'}
+            </button>
+          )}
           {openMenu.user.role !== 'admin' && (
             <button
               type="button"
@@ -685,6 +737,75 @@ export function AdminUsersPage() {
               <span className="text-[10px] font-medium text-slate-400">You</span>
             )}
           </button>
+        </div>
+      )}
+
+      {roleTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs"
+          onClick={() => !changingRole && setRoleTarget(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              Change / Convert User Role
+            </h2>
+            <p className="mt-1 text-xs text-slate-600">
+              Convert <strong>{roleTarget.full_name}</strong> ({ROLE_DISPLAY[roleTarget.role] ?? roleTarget.role}) to another applicant role. Converting to Hudawi grants full Hudawi features and preserves their verification &amp; Unified CV.
+            </p>
+
+            <div className="mt-4 space-y-3">
+              <label className="block text-xs font-semibold text-slate-700">
+                Target Role
+                <select
+                  value={nextRole}
+                  onChange={(e) =>
+                    setNextRole(e.target.value as 'hudawi' | 'pg_student' | 'degree_student')
+                  }
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-edu-600 focus:outline-none"
+                >
+                  <option value="hudawi">Hudawi (Graduate)</option>
+                  <option value="pg_student">PG Student</option>
+                  <option value="degree_student">UG Student</option>
+                </select>
+              </label>
+
+              {nextRole === 'hudawi' && (
+                <label className="block text-xs font-semibold text-slate-700">
+                  Graduation Year
+                  <input
+                    type="number"
+                    min={1950}
+                    max={2100}
+                    value={gradYearInput}
+                    onChange={(e) => setGradYearInput(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 focus:border-edu-600 focus:outline-none"
+                  />
+                </label>
+              )}
+            </div>
+
+            <div className="mt-6 flex justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={changingRole}
+                onClick={() => setRoleTarget(null)}
+                className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={changingRole || nextRole === roleTarget.role}
+                onClick={() => void confirmChangeRole()}
+                className="rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700 disabled:opacity-50"
+              >
+                {changingRole ? 'Converting…' : 'Confirm Conversion'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

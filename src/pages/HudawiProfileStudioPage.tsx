@@ -60,8 +60,9 @@ export function HudawiProfileStudioPage({
 }: {
   embedded?: boolean
 }) {
-  const { session, profile } = useAuth()
+  const { session, profile, role } = useAuth()
   const userId = session?.user.id ?? 'guest'
+  const isPgStudent = role === 'pg_student'
   const storageKey = getUnifiedCvStorageKey(userId)
 
   const [showPreview, setShowPreview] = useState(false)
@@ -97,24 +98,41 @@ export function HudawiProfileStudioPage({
   useEffect(() => {
     if (!supabase || !session?.user.id) return
     let active = true
+    const table = isPgStudent ? 'student_profiles' : 'hudawi_profiles'
+    const cols = isPgStudent
+      ? 'dhiu_id,academic_year,verification_status,unified_cv'
+      : 'dhiu_id,graduation_year,verification_status,unified_cv'
     void supabase
-      .from('hudawi_profiles')
-      .select('dhiu_id,graduation_year,verification_status,unified_cv')
+      .from(table)
+      .select(cols)
       .eq('user_id', session.user.id)
       .maybeSingle()
       .then(({ data }) => {
         if (!active || !data) return
-        setDhiuId(data.dhiu_id ?? '')
-        setGradYear(data.graduation_year ? String(data.graduation_year) : '')
-        setVerificationStatus(data.verification_status ?? 'unverified')
-        if (data.unified_cv) {
-          setCv(data.unified_cv as UnifiedCvProfile)
+        const row = data as unknown as {
+          dhiu_id?: string | null
+          graduation_year?: number | null
+          academic_year?: string | null
+          verification_status?: string | null
+          unified_cv?: UnifiedCvProfile | null
+        }
+        setDhiuId(row.dhiu_id ?? '')
+        setGradYear(
+          isPgStudent
+            ? (row.academic_year ?? '')
+            : row.graduation_year
+              ? String(row.graduation_year)
+              : '',
+        )
+        setVerificationStatus(row.verification_status ?? 'unverified')
+        if (row.unified_cv) {
+          setCv(row.unified_cv)
         }
       })
     return () => {
       active = false
     }
-  }, [session?.user.id])
+  }, [session?.user.id, isPgStudent])
 
   const filteredCampuses = useMemo(
     () =>
@@ -247,7 +265,7 @@ export function HudawiProfileStudioPage({
       return
     }
     const yearNum = Number(gradYear)
-    if (!yearNum || yearNum < 1950 || yearNum > 2100) {
+    if (!isPgStudent && (!yearNum || yearNum < 1950 || yearNum > 2100)) {
       setVerifyError('Enter a valid graduation year.')
       return
     }
@@ -255,9 +273,9 @@ export function HudawiProfileStudioPage({
     const { error: rpcError } = await supabase.rpc('submit_dhiu_verification', {
       p_dhiu_id: dhiuId.trim(),
       p_programme: cv.pgDepartment,
-      p_graduation_year: yearNum,
-      p_department: null,
-      p_academic_year: null,
+      p_graduation_year: isPgStudent ? null : yearNum,
+      p_department: isPgStudent ? cv.pgDepartment : null,
+      p_academic_year: isPgStudent ? (gradYear.trim() || String(new Date().getFullYear())) : null,
     })
     if (rpcError) {
       setVerifyError(rpcError.message)

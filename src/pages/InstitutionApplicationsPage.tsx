@@ -139,10 +139,14 @@ export function InstitutionApplicationsPage() {
       const rows = (data ?? []) as unknown as InstitutionApplicationRow[]
       const applicantIds = Array.from(new Set(rows.map((r) => r.applicant_id).filter(Boolean)))
       if (applicantIds.length > 0) {
-        const [{ data: hudawiDocs }, { data: cvDocs }] = await Promise.all([
+        const [{ data: hudawiDocs }, { data: studentDocs }, { data: cvDocs }] = await Promise.all([
           supabase
             .from('hudawi_profiles')
             .select('user_id,dhiu_id,graduation_year,verification_status,unified_cv')
+            .in('user_id', applicantIds),
+          supabase
+            .from('student_profiles')
+            .select('user_id,dhiu_id,academic_year,verification_status,unified_cv')
             .in('user_id', applicantIds),
           supabase
             .from('documents')
@@ -167,6 +171,21 @@ export function InstitutionApplicationsPage() {
             },
           ]),
         )
+        for (const s of studentDocs ?? []) {
+          const uid = s.user_id as string
+          if (!cvMap.has(uid)) {
+            cvMap.set(uid, {
+              cv: (s.unified_cv as UnifiedCvProfile | null) ?? null,
+              meta: {
+                dhiuId: (s.dhiu_id as string | null) ?? null,
+                graduationYear: (s.academic_year as string | null) ?? null,
+                verified:
+                  s.verification_status === 'approved' ||
+                  s.verification_status === 'verified',
+              },
+            })
+          }
+        }
         const uploadedCvMap = new Map<string, { id: string; original_filename: string }>()
         for (const doc of cvDocs ?? []) {
           const uid = doc.owner_id as string
@@ -180,12 +199,12 @@ export function InstitutionApplicationsPage() {
         setItems(
           rows.map((r) => {
             const entry = cvMap.get(r.applicant_id)
-            const isHudawi = Boolean(entry)
+            const hasApplicantProfile = Boolean(entry)
             return {
               ...r,
               portfolio: entry?.cv ?? null,
               hudawiMeta: entry?.meta,
-              uploadedCv: isHudawi ? (uploadedCvMap.get(r.applicant_id) ?? null) : null,
+              uploadedCv: hasApplicantProfile ? (uploadedCvMap.get(r.applicant_id) ?? null) : null,
             }
           }),
         )

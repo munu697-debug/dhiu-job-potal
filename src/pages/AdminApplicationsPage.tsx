@@ -425,10 +425,14 @@ export function AdminApplicationsPage() {
 
         const applicantIds = Array.from(new Set(rows.map((r) => r.applicant_id).filter(Boolean)))
         if (applicantIds.length > 0) {
-          const [{ data: hudawiDocs }, { data: uploadedCvs }] = await Promise.all([
+          const [{ data: hudawiDocs }, { data: studentDocs }, { data: uploadedCvs }] = await Promise.all([
             client
               .from('hudawi_profiles')
               .select('user_id,dhiu_id,graduation_year,verification_status,unified_cv')
+              .in('user_id', applicantIds),
+            client
+              .from('student_profiles')
+              .select('user_id,dhiu_id,academic_year,verification_status,unified_cv')
               .in('user_id', applicantIds),
             client
               .from('documents')
@@ -451,6 +455,19 @@ export function AdminApplicationsPage() {
               },
             ]),
           )
+          for (const s of studentDocs ?? []) {
+            const uid = s.user_id as string
+            if (!cvMap.has(uid)) {
+              cvMap.set(uid, {
+                cv: (s.unified_cv as UnifiedCvProfile | null) ?? null,
+                meta: {
+                  dhiuId: (s.dhiu_id as string | null) ?? null,
+                  graduationYear: (s.academic_year as string | null) ?? null,
+                  verified: s.verification_status === 'approved',
+                },
+              })
+            }
+          }
           const uploadedCvMap = new Map<
             string,
             { id: string; original_filename: string; document_type: string }

@@ -108,7 +108,7 @@ export function VerificationProfilePage() {
     })
     if (submitError) setError(submitError.message)
     else {
-      if (isHudawi) {
+      if (isHudawi || isPg) {
         try {
           const rawCv = localStorage.getItem(getUnifiedCvStorageKey(userId))
           if (rawCv) {
@@ -343,7 +343,7 @@ export function VerificationProfilePage() {
             </section>
           )}
 
-          {isHudawi && (
+          {(isHudawi || isPg) && (
             <div className="pt-2">
               <HudawiProfileStudioPage embedded />
             </div>

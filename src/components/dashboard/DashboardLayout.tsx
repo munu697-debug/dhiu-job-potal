@@ -174,11 +174,11 @@ export function DashboardLayout() {
     const base: NavItem[] = [
       { label: 'Dashboard', to: `${prefix}/dashboard`, icon: Home },
       { label: 'Verification', to: `${prefix}/profile`, icon: UserCheck },
-      ...(role === 'hudawi'
+      ...(role === 'hudawi' || role === 'pg_student'
         ? [
             {
               label: 'Profile Studio',
-              to: '/hudawi/cv',
+              to: `${prefix}/cv`,
               icon: FileCheck2,
               requiresVerification: true,
             },

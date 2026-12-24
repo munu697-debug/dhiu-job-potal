@@ -170,12 +170,16 @@ export function MyApplicationsPage() {
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {role === 'hudawi' && (
+          {(role === 'hudawi' || role === 'pg_student') && (
             <Link
-              to="/hudawi/cv"
+              to={role === 'pg_student' ? '/pg/cv' : '/hudawi/cv'}
               className="rounded-full border border-edu-200 bg-edu-50 px-4 py-2 text-xs font-semibold text-edu-700 hover:bg-edu-100"
             >
-              {isZahrawiyya ? 'Zahrawiyya Portfolio' : 'Hudawi Portfolio'}
+              {role === 'pg_student'
+                ? 'PG Portfolio'
+                : isZahrawiyya
+                  ? 'Zahrawiyya Portfolio'
+                  : 'Hudawi Portfolio'}
             </Link>
           )}
           <Link

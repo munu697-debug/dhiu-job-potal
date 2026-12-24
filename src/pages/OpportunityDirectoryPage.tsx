@@ -38,11 +38,23 @@ import {
   ROLE_LABELS,
 } from '../lib/permissions/eligibility'
 import {
+  DASHBOARD_VISIBILITY_EVENT,
+  DEFAULT_DASHBOARD_VISIBILITY,
+  isOpportunityEnabledByVisibility,
+  loadDashboardVisibility,
+  type DashboardVisibilityConfig,
+} from '../lib/settings/dashboardVisibility'
+import {
   getUnifiedCvStorageKey,
   isUnifiedCvComplete,
 } from '../lib/utils/unifiedCvPdf'
 import type { UnifiedCvProfile } from '../types/unifiedCv'
-import type { InstitutionType, Opportunity, OpportunityType } from '../types/opportunity'
+import type {
+  ApplicantRole,
+  InstitutionType,
+  Opportunity,
+  OpportunityType,
+} from '../types/opportunity'
 
 interface OpportunityDirectoryPageProps {
   opportunityType: OpportunityType
@@ -59,16 +71,27 @@ const BADGE_COLORS = [
 ]
 const EMPTY_OPPORTUNITIES: Opportunity[] = []
 
+function formatDeadline(deadline: string): string {
+  if (!deadline || deadline === 'Open') return 'Open'
+  const parsed = new Date(deadline)
+  return Number.isNaN(parsed.getTime())
+    ? deadline
+    : parsed.toLocaleDateString('en-GB')
+}
+
 export function OpportunityDirectoryPage({
   opportunityType,
   title,
   subtitle,
   inDashboard = false,
 }: OpportunityDirectoryPageProps) {
-  const { session, role } = useAuth()
+  const { session, role, isZahrawiyya } = useAuth()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [selectedOpp, setSelectedOpp] = useState<Opportunity | null>(null)
+  const [visibility, setVisibility] = useState<DashboardVisibilityConfig>(
+    DEFAULT_DASHBOARD_VISIBILITY,
+  )
   const [myDocs, setMyDocs] = useState<UserDocument[]>([])
   const documentsLoadedFor = useRef<string | null>(null)
   const [selectedDocId, setSelectedDocId] = useState('')
@@ -82,6 +105,21 @@ export function OpportunityDirectoryPage({
   const [trainingCfg, setTrainingCfg] = useState<ProgrammeConfigRecord<TrainingFormConfig>>(
     DEFAULT_TRAINING_CONFIG,
   )
+
+  useEffect(() => {
+    let active = true
+    function fetchVisibility() {
+      void loadDashboardVisibility().then((cfg) => {
+        if (active) setVisibility(cfg)
+      })
+    }
+    fetchVisibility()
+    window.addEventListener(DASHBOARD_VISIBILITY_EVENT, fetchVisibility)
+    return () => {
+      active = false
+      window.removeEventListener(DASHBOARD_VISIBILITY_EVENT, fetchVisibility)
+    }
+  }, [])
 
   useEffect(() => {
     if (opportunityType === 'exchange') {
@@ -105,8 +143,23 @@ export function OpportunityDirectoryPage({
     return () => { active = false }
   }, [inDashboard, session?.user.id, selectedOpp?.id])
 
+  const isApplicantRole =
+    role === 'hudawi' || role === 'degree_student' || role === 'pg_student'
+  const isSelectedOppEligible = selectedOpp
+    ? isApplicantRole &&
+      (selectedOpp.eligibleRoles.includes(role as ApplicantRole) ||
+        isOpportunityEnabledByVisibility(
+          visibility,
+          role,
+          isZahrawiyya,
+          selectedOpp.opportunityType,
+        ))
+    : false
+
   const isHudawiJobModal =
-    role === 'hudawi' && selectedOpp?.opportunityType === 'job'
+    (role === 'hudawi' || role === 'pg_student') &&
+    selectedOpp?.opportunityType === 'job'
+  const cvProfilePath = role === 'pg_student' ? '/pg/cv' : '/hudawi/cv'
   const hudawiCvComplete = (() => {
     if (!isHudawiJobModal || !session?.user.id) return true
     try {
@@ -887,7 +940,7 @@ export function OpportunityDirectoryPage({
                   </span>
                   {selectedOpp.deadline && (
                     <span className="rounded-full bg-amber-50 px-3 py-1 font-semibold text-amber-800">
-                      Deadline: {new Date(selectedOpp.deadline).toLocaleDateString('en-GB')}
+                      Deadline: {formatDeadline(selectedOpp.deadline)}
                     </span>
                   )}
                 </div>
@@ -923,6 +976,18 @@ export function OpportunityDirectoryPage({
                       Open Common Application Form
                     </button>
                   </div>
+                ) : !isApplicantRole ? (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
+                    Signed in as <strong className="capitalize">{role?.replace('_', ' ') ?? 'guest'}</strong>. Applications are only open to eligible Hudawi, Degree, and PG student accounts.
+                  </div>
+                ) : !isSelectedOppEligible ? (
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900">
+                    <p className="font-bold">Not Eligible for Your Account Role</p>
+                    <p className="mt-1 text-amber-800">
+                      Your account category (<strong>{ROLE_LABELS[role as ApplicantRole]}</strong>) is not eligible for this opportunity. Eligible roles:{' '}
+                      {selectedOpp.eligibleRoles.map((r) => ROLE_LABELS[r]).join(', ')}.
+                    </p>
+                  </div>
                 ) : applySuccess ? (
                   <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 p-4 text-xs font-semibold text-emerald-800">
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -940,7 +1005,7 @@ export function OpportunityDirectoryPage({
                       type="button"
                       onClick={() => {
                         setSelectedOpp(null)
-                        navigate('/hudawi/cv')
+                        navigate(cvProfilePath)
                       }}
                       className="inline-flex items-center gap-1.5 rounded-full bg-edu-600 px-5 py-2 text-xs font-semibold text-white hover:bg-edu-700"
                     >
@@ -958,7 +1023,7 @@ export function OpportunityDirectoryPage({
                           type="button"
                           onClick={() => {
                             setSelectedOpp(null)
-                            navigate('/hudawi/cv')
+                            navigate(cvProfilePath)
                           }}
                           className="rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
                         >
